@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 安装 Python 3.10
         uses: actions/setup-python@v5
@@ -34,6 +36,13 @@ jobs:
 
       - name: 禁止注释检查
         run: python tools/check_no_comments.py
+
+      - name: 文档一致性检查
+        run: python tools/check_docs.py
+
+      - name: PR 文档同步提醒
+        if: github.event_name == 'pull_request'
+        run: python tools/check_docs.py --pr-diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
 
       - name: 单元测试(unittest)
         run: python -m unittest discover -s tests -v

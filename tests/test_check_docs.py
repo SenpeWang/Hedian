@@ -1,0 +1,112 @@
+"""文档一致性门禁与 PR 同步提醒工具单元测试."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+
+from tools import check_docs
+
+
+class TestCheckDocs(unittest.TestCase):
+    """tools/check_docs.py 核心校验与 PR diff 提醒测试."""
+
+    def test_repo_docs_pass_all_checks(self) -> None:
+        """当前仓库自身全部文档校验零异常且 main 返回 0."""
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.assertEqual(check_docs.run_all_checks(repo_root), [])
+        self.assertEqual(check_docs.main([], repo_root=repo_root), 0)
+
+    def test_missing_readme_and_unlisted_file_detected(self) -> None:
+        """目录缺少 README 或源码未被 README 列出时能准确检出."""
+        with tempfile.TemporaryDirectory() as tmp:
+            core_dir = os.path.join(tmp, "core")
+            os.makedirs(core_dir, exist_ok=True)
+            with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("[core](core/README.md)\n")
+            with open(os.path.join(core_dir, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("`alpha.py`\n")
+            with open(os.path.join(core_dir, "alpha.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("")
+            with open(os.path.join(core_dir, "beta.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("")
+
+            req_issues = check_docs.check_required_readmes(tmp)
+            self.assertTrue(any("rules/README.md" in item for item in req_issues))
+
+            cov_issues = check_docs.check_dir_file_coverage(tmp)
+            self.assertEqual(
+                cov_issues,
+                ["core/README.md does not list source file: beta.py"],
+            )
+
+    def test_stale_tree_entry_detected(self) -> None:
+        """目录树代码块中残留已删除文件名时应报错."""
+        with tempfile.TemporaryDirectory() as tmp:
+            rules_dir = os.path.join(tmp, "rules")
+            os.makedirs(rules_dir, exist_ok=True)
+            with open(os.path.join(rules_dir, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "```text\nrules/\n├── live.py\n└── deleted_old.py\n```\n"
+                )
+            with open(os.path.join(rules_dir, "live.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("")
+
+            issues = check_docs.check_stale_tree_entries(tmp)
+            self.assertEqual(
+                issues,
+                ["rules/README.md lists nonexistent file in tree: deleted_old.py"],
+            )
+
+    def test_broken_relative_link_detected(self) -> None:
+        """正文相对死链应报错, 代码块内示例链接应忽略."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "```markdown\n[ignored](does_not_exist.md)\n```\n"
+                    "[broken](missing_doc.md)\n"
+                )
+            issues = check_docs.check_relative_links(tmp)
+            self.assertEqual(
+                issues,
+                ["README.md: broken relative link -> missing_doc.md"],
+            )
+
+    def test_pr_diff_warnings(self) -> None:
+        """变更目录源码未改 README 或变更契约未改 API.md 时生成同步提醒."""
+        warn_only = check_docs.collect_doc_sync_warnings(
+            ["rules/normal_comm_rule.py", "web/http_server.py"]
+        )
+        self.assertTrue(any("rules/README.md" in msg for msg in warn_only))
+        self.assertTrue(any("web/README.md" in msg for msg in warn_only))
+        self.assertTrue(any("API.md" in msg for msg in warn_only))
+
+        synced = check_docs.collect_doc_sync_warnings(
+            ["rules/normal_comm_rule.py", "rules/README.md"]
+        )
+        self.assertEqual(synced, [])
+
+        self.assertEqual(
+            check_docs.collect_doc_sync_warnings(["web/README.md"]), []
+        )
+        self.assertEqual(
+            check_docs.collect_doc_sync_warnings([".github/workflows/lint.yml"]), []
+        )
+
+    def test_config_sections_documented_flags_missing(self) -> None:
+        """config.yaml 顶层段未出现在 README 文档中时应报错."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "config.yaml"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("app:\n  port: 5002\nsecret_section:\n  flag: true\n")
+            with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("`app` section\n")
+            issues = check_docs.check_config_sections_documented(tmp)
+            self.assertEqual(
+                issues,
+                ["config.yaml top-level section 'secret_section' is undocumented in README files"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
