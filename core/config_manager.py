@@ -17,10 +17,8 @@ import yaml
 
 logger = logging.getLogger("core.config_manager")
 
-# 项目基础目录
 BASE_DIR = Path(__file__).parent.parent
 
-# 唯一配置事实源文件名(程序限定加载本文件)
 CONFIG_FILENAME = "config.yaml"
 
 

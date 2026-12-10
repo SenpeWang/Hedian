@@ -1,6 +1,5 @@
-// 结构化分级日志: [playback][scope] 前缀, 生产可全局关 debug
 const PREFIX = '[playback]'
-const DEBUG_ENABLED = true // 上线可置 false 或按 import.meta.env.DEV
+const DEBUG_ENABLED = true
 
 /** 分级日志接口(播放内核统一日志出口) */
 export interface Logger {

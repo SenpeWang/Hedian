@@ -67,7 +67,6 @@ class VoiceModule(BaseModule):
             初始化成功返回 True；失败返回 False.
         """
         try:
-            # 初始化语音转文字器
             voice_config = self.config.get("voice", {})
             self._transcriber = SpeechTranscriber(
                 model_path=voice_config.get("model_path"),
@@ -85,7 +84,6 @@ class VoiceModule(BaseModule):
                 vad_max_chunk_sec=voice_config.get("vad_max_chunk_sec", 30.0),
             )
 
-            # 初始化结果存储
             self._result_storage = VoiceStorage(self.paths)
 
             logger.info("语音模块初始化完成")
@@ -123,14 +121,8 @@ class VoiceModule(BaseModule):
         source = self._resolve_source(video_path)
         logger.info("开始流式语音转文字: %s", source)
 
-        # 保护词：不可被句边界切开的词（岗位词、复合关键词）
-        #   null（或键缺失）→ 自动从 KEYWORD_LABELS 派生
-        #   []            → 关闭保护
-        #   [词1, 词2]     → 自定义词表
         protected_words = voice_config.get("protected_words")
 
-        # 跨段全局词流成句：即使切片点落在词中间（如 "收"|"到"、"二"|"回路"），
-        # 也能在成句阶段拼回；保护词内部一律不允许断句
         assembler = SentenceAssembler(
             sentence_gap_sec=voice_config.get("sentence_gap_sec", 1.0),
             max_sentence_sec=voice_config.get("max_sentence_sec", 30.0),
@@ -156,7 +148,6 @@ class VoiceModule(BaseModule):
                 text = event.get("text", "")
                 key_moment = event.get("key_moment", "")
 
-                # 推理流：实时转录结果（带关键词 keys 用于前端高亮红字展示）
                 if text:
                     display_text = normalize_devices_in_text(text)
                     keys = event.get("keys", [])
@@ -174,7 +165,6 @@ class VoiceModule(BaseModule):
                         "voice", {"latest_text": display_text}
                     )
 
-                # key_moment 既推推理流又推事件流
                 if key_moment:
                     self.push_display(
                         "voice",
@@ -189,18 +179,14 @@ class VoiceModule(BaseModule):
                         {
                             "localSec": local_sec,
                             "key_moment": key_moment,
-                            # 同句全部关键词（已按句中出现位置排序）：供规则层判断
-                            # "请讲"之后是否紧跟"收到"这类同句信号，避免被漏掉
                             "keys": event.get("keys", []),
                         },
                         timestamp=local_sec,
                     )
 
-                # 保存归一化后的文本，确保 voice_full_text.json 中的设备码为纯英文数字
                 event["text"] = display_text if text else event.get("text", "")
                 self._events.append(event)
 
-            # 实时增量落盘：每句产出事件后立即原子写盘，确保 evaluation 随时可提取
             if self._result_storage:
                 self._result_storage.save_results(self._run_id, self._events)
 
@@ -222,7 +208,6 @@ class VoiceModule(BaseModule):
                 return
             for sentence_words in assembler.push(words):
                 handle_sentence(sentence_words)
-            # 句尾停顿已被确认的句子立即交付，不必等到下一个词到达
             for sentence_words in assembler.tick(seg_end):
                 handle_sentence(sentence_words)
             self.update_progress(seg_end, total_sec)
@@ -248,7 +233,6 @@ class VoiceModule(BaseModule):
             on_segment=on_segment,
             segmenter_name=voice_config.get("segmenter", "silence_vad"),
             segmenter_config={
-                # silence_vad 策略参数
                 "noise_db": voice_config.get("vad_noise_db", -35.0),
                 "min_silence": voice_config.get("vad_min_silence_sec", 0.8),
                 "speech_pad": voice_config.get("vad_speech_pad_sec", 0.2),
@@ -260,7 +244,6 @@ class VoiceModule(BaseModule):
                 "split_margin_db": voice_config.get(
                     "vad_split_margin_db", 6.0
                 ),
-                # fixed_window 策略参数
                 "window_sec": voice_config.get("fixed_window_sec", 20.0),
                 "overlap_sec": voice_config.get(
                     "fixed_window_overlap_sec", 5.0

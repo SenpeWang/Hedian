@@ -9,7 +9,7 @@ export interface VoiceEntry {
 }
 
 /** 系统通知里的一条流程开始/结束事件 */
-// 行为检测事件(举手 / 手指指向屏幕 / 手指指向文件)
+
 export interface BehaviorEvent {
   sec: number
   tag: string
@@ -17,12 +17,11 @@ export interface BehaviorEvent {
   color: string
 }
 
-// 通知栏事件流的一条: 流程事件与行为检测事件合并后的统一渲染形状
 export interface NotifyEvent {
   sec: number
   text: string
   color: string
-  // 去重与同秒稳定排序键
+
   key: string
 }
 
@@ -32,8 +31,7 @@ export interface FlowEvent {
   name: string
   color: string
   isStart: boolean
-  // 规则层的流程编号（同一 flowType 内自增）：仅用于"同一秒内多条流程通知"
-  // 的稳定排序，见 useNotify.addFlow
+
   flowId?: number
 }
 

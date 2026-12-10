@@ -18,9 +18,6 @@ import glob
 import threading
 import time
 
-# 让 onnxruntime-gpu 的 CUDA EP 能找到 pip 装的 nvidia cu12 运行时库
-# (库在 site-packages/nvidia/*/lib, 不在系统标准路径, 动态链接器默认不搜;
-#  设进 LD_LIBRARY_PATH 后 spawn 的子进程继承之, gaze 的 ONNX 才上 GPU 而非 fallback CPU)
 try:
     _nv_root = os.path.join(
         sys.prefix,
@@ -69,18 +66,15 @@ parser.add_argument(
 )
 args = parser.parse_args()
 
-# 视角级 GPU 分配: 业务子进程经 _run_module_process 按 module_name 取
-# gpu_map; 评估子进程经 eval_gpu 分配
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
-# 切到项目根，使配置路径以相对形式表达（models/...、data/...）且不依赖启动位置
 os.chdir(BASE_DIR)
 
 from core.config_manager import (
     ConfigManager,
-)  # noqa: E402  (sys.path 注入后导入)
-from core.path_manager import PathConfig  # noqa: E402
-from core.logger import setup_logger, add_root_file_handler  # noqa: E402
+)
+from core.path_manager import PathConfig
+from core.logger import setup_logger, add_root_file_handler
 
 REDIS_HOST = "localhost"
 REDIS_PORT = 6379
@@ -136,14 +130,11 @@ def _run_module_process(
         run_id: 本轮运行标识.
         env_setup: 可选的环境变量修正回调, 在导入模块前执行.
     """
-    # 业务子模块仅可见指定的推理 GPU
-    # 视角级GPU: gpu_map 按模块名取, 未配置则回退 gpu_default(已含CLI --gpu)
     os.environ["CUDA_VISIBLE_DEVICES"] = str(
         config_dict.get("gpu_map", {}).get(
             module_name, config_dict.get("gpu_default", "0")
         )
     )
-    # 硬性要求: 仅允许 GPU 推理; CUDA 初始化失败立即快速失败, 严禁静默回退 CPU
     import torch
 
     if not torch.cuda.is_available():
@@ -157,8 +148,6 @@ def _run_module_process(
     from core.inference_stream import InferenceStream
     from core.path_manager import PathConfig
 
-    # spawn 子进程重新 import 本模块后全局变量回到默认值(db0),
-    # 必须先从 config_dict 恢复, 否则子进程全部事件写错 db
     global REDIS_HOST, REDIS_PORT, REDIS_DB
     REDIS_HOST = config_dict.get("redis_host", REDIS_HOST)
     REDIS_PORT = int(config_dict.get("redis_port", REDIS_PORT))
@@ -174,8 +163,6 @@ def _run_module_process(
     logger = setup_logger(f"process.{module_name}")
     logger.info(f"{module_name} 进程启动，run_id={run_id}")
 
-    # 父进程(Web)被强杀时子进程会被 init 收养, 定期比对父 PID 后立即退出,
-    # 避免残留进程长期占用显存
     _parent_pid = os.getppid()
 
     def _exit_on_parent_death() -> None:
@@ -247,7 +234,7 @@ def run_voice_process(config_dict, paths_dict, video_path, run_id) -> None:
 
 def run_tracker_process(
     config_dict, paths_dict, video_path, run_id
-) -> None:  # noqa: D202  (black 要求 docstring 后空行)
+) -> None:
     """运行跟踪器处理进程.
 
     Args:
@@ -257,7 +244,6 @@ def run_tracker_process(
         run_id: 本轮运行标识.
     """
 
-    # 清除 LD_LIBRARY_PATH，让 PyTorch 使用自带的 CUDA 库
     def _env_setup() -> None:
         """清理 LD_LIBRARY_PATH, 避免 nvidia pip 运行时库被 PyTorch 误链接."""
         if "LD_LIBRARY_PATH" in os.environ:
@@ -302,7 +288,6 @@ def run_identity_process(config_dict, paths_dict, video_path, run_id) -> None:
         run_id: 本轮运行标识.
     """
 
-    # 与 tracker 一致：清理 LD_LIBRARY_PATH，避免 nvidia pip 运行时库被 PyTorch 误链接
     def _env_setup() -> None:
         """清理 LD_LIBRARY_PATH."""
         if "LD_LIBRARY_PATH" in os.environ:
@@ -338,13 +323,11 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     from core.path_manager import PathConfig
     from web.http_server import create_app
 
-    # 与 _run_module_process 同理: 显式从 config_dict 恢复 Redis 全局变量
     global REDIS_HOST, REDIS_PORT, REDIS_DB
     REDIS_HOST = config_dict.get("redis_host", REDIS_HOST)
     REDIS_PORT = int(config_dict.get("redis_port", REDIS_PORT))
     REDIS_DB = int(config_dict.get("redis_db", REDIS_DB))
 
-    # 子进程需重新挂载 root 文件 handler
     _log_file = config_dict.get("_log_file")
     if _log_file:
         add_root_file_handler(_log_file)
@@ -367,8 +350,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     )
     video_duration = 0.0
     try:
-        # 多视角视频帧率/时长可能不同（front 30fps / pop 25fps），
-        # 取所有视频的最大时长作为对齐 duration，避免较短视频提前剔除仍活跃的 source
         video_paths = []
         for view_key in ("front", "pop"):
             video_path = config_dict.get("videos", {}).get(view_key)
@@ -392,14 +373,10 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     except Exception as e:
         logger.error(f"读取视频时长失败: {e}", exc_info=True)
 
-    # 供 WSHandler connect 补发状态快照(前端刷新即拿到总时长, 不依赖前端 video 加载)
     config_dict["duration"] = video_duration
 
     inference_sync = InferenceSync(
         fps=config_dict.get("fps", 30),
-        # per-source 粒度：每个 source 独立上报进度与结束信号，彻底解耦各模态产出长度不一致问题
-        # 仅统计本轮实际启用的模块，避免被关停模块永久拖住 done 判定
-        # (vis_front/vis_pop 走画进帧的 fMP4 通道, 不经推理流, 故不参与 done 判定)
         expected_sources=_expected_sources(config_dict),
         redis_host=REDIS_HOST,
         redis_port=REDIS_PORT,
@@ -407,20 +384,17 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         total_sec=video_duration,
         event_bus=event_bus,
     )
-    # 结果目录提前确定，供规则和评估器使用
     flow_result_dir = (
         str(paths.get_result_dir(run_id)) if run_id else str(paths.result_root)
     )
-    flow_evaluator = None  # 提前声明，供动态订阅回调在运行时直接闭包捕捉
+    flow_evaluator = None
 
     from rules.rule_base import RuleRegistry
     from rules.flow_recorder import FlowEventRecorder
 
     registry = RuleRegistry()
-    # 传入全局配置：rules.params.<制度名> 作为该制度的阈值参数
     registry.discover(config_dict)
 
-    # 流程事件记录器：统一保存 rules/flow_events.json
     flow_recorder = FlowEventRecorder(event_bus)
     flow_recorder.set_result_dir(flow_result_dir)
     logger.info(f"FlowEventRecorder 已创建, 结果目录: {flow_result_dir}")
@@ -453,7 +427,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             else:
                 proc.join(timeout=0.1)
         active_worker_processes.clear()
-        # 触发 Linux 内核清理已结束进程的 <defunct> 僵尸表项
         multiprocessing.active_children()
         return count
 
@@ -492,10 +465,8 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         flow_result_dir = active_result_dir
         config_dict["run_id"] = active_run_id
 
-        # 终止上一轮残留的推理进程并回收状态码
         stop_pipeline_processes()
 
-        # 将 Web 进程日志重定向到当前 Session run.log
         new_log_file = os.path.join(active_result_dir, "run.log")
         from core.logger import redirect_file_logger
 
@@ -517,7 +488,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             logger.error(f"清理 Redis 失败: {e}")
 
         inference_sync.reset()
-        # 视频流:清空上轮 init 缓存,启动 fMP4 转发(与推理子进程同时起)
         if app.state.ws_handler:
             app.state.ws_handler.clear_vis_cache()
         if getattr(app.state, "vis_forwarder", None):
@@ -535,7 +505,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             flow_evaluator.reset()
             flow_evaluator.set_result_dir(active_result_dir)
 
-        # 按需启动推理子进程（完成后自动 exit(0) 退出释放 VRAM）
         front_video = config_dict.get("videos", {}).get(
             "front"
         ) or config_dict.get("video_path")
@@ -603,7 +572,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     )
     app.state.stop_pipeline = stop_pipeline_processes
 
-    # 视频流转发器:消费 Redis 中的 fMP4 段,经 WS 二进制帧推给前端 MSE
     from web.vis_forwarder import VisStreamForwarder
 
     vis_forwarder = VisStreamForwarder(
@@ -614,9 +582,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     )
     app.state.vis_forwarder = vis_forwarder
 
-    # 大模型评估结果和流式推理文本：具备高实时性，不应随视频播放进度被拖延（对齐）
-    # 直接推送函数：评估结果等高实时性事件绕过 batch 对齐，直接经 WebSocket 推送前端
-    # 但必须等该流程在前端播放结束后（即全局时钟追赶上流程结束时间）才允许推送
     def push_direct(event_type: str, data: dict) -> None:
         """后端评估直推函数.
 
@@ -650,8 +615,6 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         """
         inference_sync.push_display(event_type, data)
 
-    # 评估子进程 GPU: 由 config gpu_map[evaluation] 指定, web 进程注入环境
-    # 变量供 FlowEvaluationManager 读取
     os.environ["_EVAL_GPU"] = str(
         config_dict.get("gpu_map", {}).get(
             "evaluation", config_dict.get("gpu_default", "1")
@@ -665,8 +628,8 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             result_dir=flow_result_dir,
             fps=config_dict.get("fps", 30),
             model_path=config_dict.get("evaluation", {}).get("model_path"),
-            sync_fn=push_sync,  # 系统通知(flow_start/flow_end) ➔ 经过对齐中间件
-            direct_fn=push_direct,  # 评估报告(stream/report) ➔ 完全不经过对齐中间件
+            sync_fn=push_sync,
+            direct_fn=push_direct,
             get_playback_sec_fn=lambda: (
                 app.state.ws_handler.get_playback_sec()
                 if app.state.ws_handler
@@ -692,13 +655,11 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         Args:
             event: 对齐后的 batch 字典, 或 None / done 哨兵表示流水线结束.
         """
-        # 推理流结束信号：InferenceSync 推送 None 表示流水线完成
         if event is None or (
             isinstance(event, dict) and event.get("source") == "done"
         ):
             app.state.pipeline_state["status"] = "idle"
             logger.info("检测到流水线运行结束信号，已将 Web 状态置为 idle")
-            # finalize 关闭未触发 FLOW_ENDED 的活跃流程（触发 FLOW_ENDED + 保存制度事件）
             if flow_result_dir:
                 registry.save_all_results(flow_result_dir)
             try:
@@ -708,19 +669,15 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
                 logger.error(
                     f"FlowEvaluationManager finalize 失败: {e}", exc_info=True
                 )
-            # 刷新剩余事件（评估结果等）到前端，确保 done 之前不丢数据
             try:
                 inference_sync.flush_remaining()
             except Exception as e:
                 logger.error(f"刷新剩余事件失败: {e}", exc_info=True)
-            # 回收退场子进程状态码，清除 ps aux 中的 <defunct> 僵尸进程条目
             stop_pipeline_processes()
-            # 推理完成：清空本轮 Redis 推理数据，为下次「开始测试」准备干净状态
             clear_redis_state()
             logger.info(
                 "推理流与评估流程已全部完成，GPU 推理子进程与僵尸表项已 100% 清理，Web 保持运行"
             )
-            # 推理结束:停止视频流转发(子进程已 finalize 编码器)
             if getattr(app.state, "vis_forwarder", None):
                 app.state.vis_forwarder.stop()
         app.state.ws_handler.push(event)
@@ -731,12 +688,10 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     logger.info("启动 FastAPI 服务器")
     import uvicorn
 
-    # 端口从配置读取（config.yaml → app.port），默认 5002
     web_port = int(config_dict.get("app", {}).get("port", 5002))
     try:
         uvicorn.run(app, host="0.0.0.0", port=web_port, log_level="warning")
     finally:
-        # Web 进程退出（Ctrl+C / SIGTERM）：回收推理子进程并清空本轮 Redis 状态
         stopped = stop_pipeline_processes()
         clear_redis_state()
         if getattr(app.state, "vis_forwarder", None):
@@ -779,18 +734,13 @@ def main() -> None:
     config_dict["gpu"] = args.gpu
     config_dict["gpu_map"] = config.gpu_map
     config_dict["gpu_default"] = args.gpu or config.gpu_default
-    # Redis 配置：优先从 config.yaml 的 redis 段读取，缺省回退到默认 localhost:6379/0
     _redis_config = config_dict.get("redis", {})
     config_dict["redis_host"] = _redis_config.get("host", REDIS_HOST)
     config_dict["redis_port"] = int(_redis_config.get("port", REDIS_PORT))
     config_dict["redis_db"] = int(_redis_config.get("db", REDIS_DB))
-    # 同步更新模块级全局变量: web 进程的 EventBus/InferenceSync 及
-    # on_pipeline_start 的 flushdb 都直接读全局常量, 不读 config_dict,
-    # 否则多实例共用默认 db0 会互相 flushdb/抢消费组消息
     REDIS_HOST = config_dict["redis_host"]
     REDIS_PORT = config_dict["redis_port"]
     REDIS_DB = config_dict["redis_db"]
-    # CLI 覆盖: --port / --redis-db 优先于配置文件, 便于同机多实例并行
     if args.port is not None:
         config_dict.setdefault("app", {})["port"] = args.port
     if args.redis_db is not None:

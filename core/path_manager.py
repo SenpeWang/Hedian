@@ -20,7 +20,6 @@ class PathConfig:
         model_root: 模型根目录, 各模块权重按子目录区分.
         result_root: 结果根目录, 运行产物按 run_id / module 分目录.
     """
-
     base_dir: Path
     data_root: Path
     model_root: Path
@@ -45,7 +44,6 @@ class PathConfig:
         base = Path(base_dir)
         paths_config = config.get("paths", {})
 
-        # 路径以相对形式存储(相对项目根, main.py 启动时已 os.chdir 到 base_dir)
         return cls(
             base_dir=base,
             data_root=Path(paths_config.get("data_root", "data")),

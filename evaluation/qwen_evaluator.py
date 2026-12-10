@@ -12,12 +12,9 @@ from typing import Any, Dict, Optional
 
 logger = logging.getLogger("evaluation.qwen")
 
-
-# 设置离线模式
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
-# 三类流程评估 prompt 共用的「思考块」输出指令（红线要求）
 _THINK_BLOCK_PROMPT = """
 ## 重要输出指令（红线要求）
 请务必在给出上述任何报告结构之前，先在 `<think>...</think>` 标签内输出你对该流程的详细分析、步步推导和思考推理过程。
@@ -47,7 +44,6 @@ def _qwen_worker(
         message_queue: 跨进程消息通信队列.
         eval_gpu: 评估子进程使用的 GPU 编号.
     """
-    # 视角级 GPU 分配: 评估走 config 指定的 GPU(eval_gpu)
     os.environ["CUDA_VISIBLE_DEVICES"] = str(eval_gpu)
     selected_gpu = eval_gpu
 
@@ -85,7 +81,6 @@ def _qwen_worker(
                 f"Qwen3 模型加载完成，GPU {selected_gpu} 显存占用: {allocated:.2f} GB"
             )
         except RuntimeError:
-            # 显存查询为纯信息性日志，CUDA 不可用或设备无效时静默跳过
             pass
 
         messages = [{"role": "user", "content": prompt}]
@@ -190,7 +185,6 @@ class QwenEvaluator:
                         try:
                             stream_callback(payload)
                         except Exception as error:
-                            # 回调失败（如前端断开）不影响评估流程，仅记录
                             logger.warning(
                                 f"流式回调推送失败（不影响评估）: {error}"
                             )
@@ -243,7 +237,6 @@ class QwenEvaluator:
                 try:
                     worker_process.close()
                 except (OSError, ValueError):
-                    # ValueError: 进程仍运行；OSError: 管道/句柄问题，均为清理兜底，可忽略
                     pass
 
     def _build_prompt(
@@ -505,7 +498,6 @@ class QwenEvaluator:
         tracker_events = flow_data.get("tracker_events", [])
         behavior_events = flow_data.get("behavior_events", [])
 
-        # ============ 第一部分：完整的评估规程 prompt ============
         prompt = f"""你是核电站主控室监护制规程合规检测评审专家。
 请根据附带的关键事件（keymoment），评估该流程与监护制规程要求的合规性。
 
@@ -564,7 +556,6 @@ class QwenEvaluator:
 - 持续时间: {flow_data.get('flow_continue_sec', 0)}s
 """
 
-        # ============ 第二部分：附带的 keymoment 数据 ============
         prompt += "\n## 附带的关键事件（keymoment）\n请根据以下 keymoment 进行评估：\n\n"
 
         prompt += "### 语音事件（按时间顺序）\n"
@@ -701,7 +692,6 @@ class QwenEvaluator:
         """
         import re
 
-        # 清除 <think>...</think> 思考块的干扰，防止匹配到大模型在思考推理过程中演算的各项中间分值
         clean_text = re.sub(
             r"<think>.*?</think>", "", report_text, flags=re.DOTALL
         )

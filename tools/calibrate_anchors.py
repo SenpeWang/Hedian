@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """工位 anchor 自动标定.
 
 用身份锁定期间的人体中心中位数作为工位基准点(anchor)，替代手点或几何质心。
@@ -27,13 +26,13 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)
 
-from core.config_manager import ConfigManager  # noqa: E402
-from core.path_manager import PathConfig  # noqa: E402
-from modules.identity.identity_monitor import IdentityMonitor  # noqa: E402
-from modules.identity.role_lock import ROLES  # noqa: E402
-from modules.tracker.multi_object_tracker import MultiObjectTracker  # noqa: E402
-from modules.tracker.object_detector import ObjectDetector  # noqa: E402
-from modules.tracker.scene_config import load_scene  # noqa: E402
+from core.config_manager import ConfigManager
+from core.path_manager import PathConfig
+from modules.identity.identity_monitor import IdentityMonitor
+from modules.identity.role_lock import ROLES
+from modules.tracker.multi_object_tracker import MultiObjectTracker
+from modules.tracker.object_detector import ObjectDetector
+from modules.tracker.scene_config import load_scene
 
 
 def parse_args() -> argparse.Namespace:

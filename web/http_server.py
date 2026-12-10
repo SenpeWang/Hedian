@@ -38,10 +38,8 @@ def create_app(
     """
     app = FastAPI(title="Hedian A_DemoSrc")
 
-    # WebSocket 处理器
     ws_handler = WSHandler()
 
-    # 流水线状态
     pipeline_state = {"status": "idle"}
 
     def _get_redis() -> Any:
@@ -58,11 +56,9 @@ def create_app(
             db=config.get("redis_db", 0),
         )
 
-    # 保存到 app.state 供外部访问
     app.state.ws_handler = ws_handler
     app.state.pipeline_state = pipeline_state
     app.state.inference_sync = inference_sync
-    # 注入总时长/状态/同步器, 供 WSHandler connect 补发状态快照(前端刷新即恢复进度)
     ws_handler.set_state_refs(
         config.get("duration", 0.0), pipeline_state, inference_sync
     )
@@ -81,7 +77,6 @@ def create_app(
             logger.warning("拒绝重复启动：流水线已在运行")
             return {"status": "already_running"}
 
-        # 一次性清理所有推理流/事件/进度 key（scan_iter 遍历时删除安全）
         redis_client = _get_redis()
         redis_client.flushdb()
         ws_handler.reset()
@@ -160,7 +155,6 @@ def create_app(
         """
         stop_fn = getattr(app.state, "stop_pipeline", None)
         stopped_count = stop_fn() if stop_fn else 0
-        # 彻底清空所有 Redis 残留(与 /start 一致), 不遗漏非前缀 key
         redis_client = _get_redis()
         redis_client.flushdb()
         if inference_sync:
@@ -183,7 +177,6 @@ def create_app(
         await ws_handler.connect(websocket)
         try:
             while True:
-                # 保持双工接收心跳与前端播放进度上报
                 client_text = await websocket.receive_text()
                 try:
                     client_msg = json.loads(client_text)
@@ -289,7 +282,6 @@ def create_app(
             response.headers["Expires"] = "0"
             return response
 
-    # 静态文件兜底（所有未匹配路由 → dist/）
     dist_dir = Path(__file__).parent.parent / "frontend" / "dist"
     if dist_dir.is_dir():
         app.mount(

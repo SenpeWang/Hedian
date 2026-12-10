@@ -30,10 +30,8 @@ from modules.tracker.visualizer import draw_tracks
 
 logger = logging.getLogger("module.tracker")
 
-# 视频元数据可接受的帧率上限(超过即视为畸形时间戳, 回退配置帧率)
 MAX_REASONABLE_FPS = 240.0
 
-# 默认模型权重文件名(相对 model_root/<子目录>, 可被 config.yaml 覆盖)
 _DEFAULT_DET_WEIGHTS = "yolo11_MOT.pt"
 _DEFAULT_DET_POSE = "yolo26s-pose.pt"
 _DEFAULT_HEAD_MODEL = "yolov8n_head.onnx"
@@ -97,10 +95,8 @@ class TrackerModule(BaseModule):
             tracker_config = self.config.get("tracker", {})
             supervision_config = self.config.get("supervision", {})
 
-            # 场景(机室)配置：工位基准点、判定多边形、屏幕 ROI 全部按机室加载
             self._scene = load_scene(self.config, self.paths.base_dir)
 
-            # 初始化目标与姿态检测器
             detection_config = tracker_config.get("detection", {})
             self._detector = ObjectDetector(
                 model_path=self.paths.get_model_path(
@@ -117,14 +113,10 @@ class TrackerModule(BaseModule):
                 img_size=detection_config.get("img_size", 640),
             )
 
-            # 初始化多目标跟踪器（工位基准点按当前机室注入）
             self._tracker = MultiObjectTracker(
                 workstations=self._scene.anchors or None
             )
 
-            # 身份监控内嵌：复用本进程的 tracks，避免与独立进程各跑一遍 YOLO
-            # 开关只看 identity.embedded：modules.identity 仅决定是否另起独立进程，
-            # 不再作为内嵌的前置条件（否则两个开关不一致时会静默不跑身份监控）
             identity_config = self.config.get("identity", {}) or {}
             if identity_config.get("embedded", False):
                 if not self.config.get("modules", {}).get("identity", False):
@@ -145,7 +137,6 @@ class TrackerModule(BaseModule):
                     self._identity_monitor = None
                     logger.warning("身份监控内嵌初始化失败，回退为几何工位分配")
 
-            # 初始化凝视处理器（modules.gaze=false 时跳过，便于只跑身份/跟踪链路）
             gaze_config = self.config.get("gaze", {})
             self._gaze_processor = None
             if self.config.get("modules", {}).get("gaze", True):
@@ -172,7 +163,6 @@ class TrackerModule(BaseModule):
             else:
                 logger.warning("modules.gaze=false，跳过凝视处理器初始化")
 
-            # 初始化举手检测器（实现位于 behavior 模块，tracker 仅持有实例用于前置视角调用）
             cooldown_sec = float(supervision_config.get("cooldown_sec", 1.5))
             fps = float(self.config.get("fps", 30.0))
             self._hand_raiser = HandRaiser(
@@ -183,10 +173,8 @@ class TrackerModule(BaseModule):
                 frame_step=int(supervision_config.get("hand_frame_step", 3)),
             )
 
-            # 初始化结果存储管理器
             self._result_storage = TrackerStorage(self.paths)
 
-            # 订阅流程与规则事件
             self.event_bus.subscribe(
                 EventTopic.FLOW_STARTED, self._on_flow_started
             )
@@ -197,9 +185,7 @@ class TrackerModule(BaseModule):
                 EventTopic.RULE_KEY_MOMENT, self._on_rule_key_moment
             )
 
-            # behavior source（举手事件）由 tracker 代推但归属 behavior 模块，退出时不标记结束
             self._borrowed_sources = {"behavior"}
-            # gaze 内嵌 tracker 但进度由 GazeModule 异步独立写，update_progress 时跳过
             self._independent_progress_sources = {"gaze"}
 
             logger.info("MOT 跟踪模块初始化完成")
@@ -240,7 +226,6 @@ class TrackerModule(BaseModule):
                     f"读取 front 视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率"
                 )
             fps = float(raw_fps)
-            # mpegts 经 -c copy 裁剪会给出 90000 这类畸形帧率, 直接用会让时间轴全乱
             if fps > MAX_REASONABLE_FPS:
                 fallback_fps = float(self.config.get("fps", 30.0))
                 logger.warning(
@@ -251,7 +236,6 @@ class TrackerModule(BaseModule):
             total_frames = int(video_capture.get(cv2.CAP_PROP_FRAME_COUNT))
             frame_count = 0
 
-            # 确保关键帧目录已准备就绪
             self._result_storage.get_key_frames_dir(self._run_id)
 
             identities_broadcasted = False
@@ -259,9 +243,6 @@ class TrackerModule(BaseModule):
             logger.info(f"开始处理视频: {video_path}")
             logger.info(f"FPS={fps}, 总帧数={total_frames}")
 
-            # 视觉流编码器:把带标注的帧编码为 fMP4(纯视频)推 Redis Stream
-            # 前端 MSE 统一按 avc1(无音频)声明, 音频由 voice 模块独立读取原音轨,
-            # 若此处带音频会造成 init 段含 mp4a 与前端声明不符 -> 黑屏
             self._vis_encoder = VisEncoder(
                 view="front",
                 video_path=video_path,
@@ -272,7 +253,6 @@ class TrackerModule(BaseModule):
                 redis_db=self.config.get("redis_db", 0),
             )
 
-            # 通知前端启动视频流
             self.push_display(
                 "video_start", {"localSec": 0, "tag": "start", "data": {}}
             )
@@ -287,10 +267,8 @@ class TrackerModule(BaseModule):
                 timestamp = frame_count / fps
                 frame_count += 1
 
-                # 更新进度
                 self.update_progress(timestamp, total_frames / fps)
 
-                # 更新聚合器快照
                 self.inference_stream.update_module_snapshot(
                     "tracker",
                     {
@@ -299,16 +277,13 @@ class TrackerModule(BaseModule):
                     },
                 )
 
-                # 1. 目标检测
                 high_conf_detections, low_conf_detections = (
                     self._detector.detect_two_thresholds(frame)
                 )
                 detections = high_conf_detections + low_conf_detections
 
-                # 2. 目标跟踪
                 tracks = self._tracker.track(frame, detections)
 
-                # 3. 身份：内嵌模式走人脸锁定（复用 tracks），否则退回几何工位分配
                 if self._identity_monitor is not None:
                     locked = self._identity_monitor.process_frame(
                         frame, tracks, timestamp
@@ -316,8 +291,6 @@ class TrackerModule(BaseModule):
                     role_map = {
                         role: tid for role, tid in locked.items() if tid is not None
                     }
-                    # 同步回跟踪器：让 track.identity / get_track_by_identity 生效，
-                    # 否则 _monitor_distance（LEADER-ROAD 距离）与监护规则拿不到身份
                     self._tracker.identity_map = dict(role_map)
                     self._tracker.identities_assigned = bool(role_map)
                     tid_to_role = {tid: role for role, tid in role_map.items()}
@@ -337,7 +310,6 @@ class TrackerModule(BaseModule):
                                 "identities": dict(role_map),
                             }
                             self._events.append(dict(role_record))
-                            # 同步进 identity 产物，保证 identity_key_moments.json 自洽
                             self._identity_monitor.events.append(
                                 dict(role_record)
                             )
@@ -389,7 +361,6 @@ class TrackerModule(BaseModule):
                 ):
                     self._tracker.assign_identities(tracks)
 
-                # 几何分配模式下的事件广播与落盘
                 if (
                     self._identity_monitor is None
                     and self._tracker.identities_assigned
@@ -417,7 +388,6 @@ class TrackerModule(BaseModule):
                             self._run_id, self._identity_map
                         )
 
-                    # 推理流：前端展示身份分配结果
                     self.push_display(
                         "tracking",
                         {
@@ -427,7 +397,6 @@ class TrackerModule(BaseModule):
                         },
                     )
 
-                    # 保存身份分配关键帧
                     self._result_storage.save_key_frame(
                         self._run_id,
                         f"role_assigned_{timestamp:.1f}s.jpg",
@@ -435,7 +404,6 @@ class TrackerModule(BaseModule):
                     )
                     logger.info(f"工位身份分配完成: {self._identity_map}")
 
-                # 4. 举手检测：对全量跟踪目标进行判别（实现位于 behavior 模块，署名全归属 behavior）
                 raised_targets = self._hand_raiser.check(
                     frame, tracks, frame_count
                 )
@@ -449,7 +417,6 @@ class TrackerModule(BaseModule):
                         inference_fn=self.push_display,
                     )
 
-                    # 保存关键帧（由 TrackerStorage 统管写入）
                     label = identity if identity else f"track_{track_id}"
                     self._result_storage.save_key_frame(
                         self._run_id,
@@ -465,22 +432,17 @@ class TrackerModule(BaseModule):
                         f"(track_id={track_id}) @{timestamp:.1f}s"
                     )
 
-                # 5. 距离与人数监控（每 30 帧检查一次）
                 if frame_count % 30 == 0:
                     self._monitor_distance(timestamp)
                     self._monitor_headcount(timestamp, tracks)
 
-                # 6. 标注叠加到帧 + 喂入视觉流编码器(标注画进帧,fMP4 推送,前端 MSE 直接播)
                 try:
-                    # 凝视: process_frame 用原始 frame 推理 + 绘制 ROI/head/gaze
-                    # 到 frame 副本并返回
                     if self._gaze_processor:
                         annotated_frame = self._gaze_processor.process_frame(
                             frame, timestamp, frame_count
                         )
                     else:
                         annotated_frame = frame.copy()
-                    # 跟踪框 + 身份标签 + 离岗叠加层
                     annotated_frame = draw_tracks(
                         annotated_frame,
                         tracks,
@@ -491,9 +453,7 @@ class TrackerModule(BaseModule):
                             else None
                         ),
                     )
-                    # LEADER 与 ROAD 距离线
                     self._draw_distance_lines(annotated_frame)
-                    # 举手标签(在对应跟踪框上方)
                     for track_id, identity in raised_targets:
                         track = next(
                             (
@@ -514,13 +474,11 @@ class TrackerModule(BaseModule):
                                 (0, 0, 255),
                                 2,
                             )
-                    # 喂入编码器(惰性启动,首帧确定分辨率)
                     if self._vis_encoder is not None:
                         self._vis_encoder.feed_frame(annotated_frame)
                 except Exception as vis_error:
                     logger.warning(f"视觉帧叠加失败: {vis_error}")
 
-                # 进度日志
                 if frame_count % 300 == 0:
                     percentage = (
                         frame_count * 100 // total_frames
@@ -531,7 +489,6 @@ class TrackerModule(BaseModule):
                         f"{frame_count}/{total_frames}帧 {percentage}%"
                     )
 
-            # 收尾：闭合未结束的离岗段
             if self._identity_monitor is not None:
                 self._identity_monitor.close(timestamp)
                 for record in self._identity_monitor.drain_events():
@@ -542,7 +499,6 @@ class TrackerModule(BaseModule):
                             "source": "identity",
                         }
                     )
-                    # 收尾补发的离岗段也要进事件总线，否则规则层漏判最后一段
                     self.push_event(
                         EventTopic.IDENTITY_AWAY,
                         {

@@ -36,10 +36,8 @@ class InfoNoticeRule(BaseRule):
         self._flow_counter = 0
         self._flow_start_sec = 0
 
-        # 时间记录，用于判定 5 秒内 举手 + 声音 进入流程
         self._last_hand_raise_ts = -999.0
 
-        # 内容检查清单
         self._checklist = {
             "raise_hand_and_shout": False,
             "others_stopped_and_listened": False,
@@ -80,7 +78,6 @@ class InfoNoticeRule(BaseRule):
         self._flow_id = self._next_flow_id()
         self._flow_start_sec = timestamp
 
-        # 判定是否伴随举手：如果在发出语音前的 5 秒内有举手动作，则判定为“举手+通报”
         has_hand_raise = 0 <= (timestamp - self._last_hand_raise_ts) <= 5.0
 
         self._checklist = {
@@ -160,7 +157,6 @@ class InfoNoticeRule(BaseRule):
         payload = event.get("data", {})
         timestamp = payload.get("localSec", event.get("ts", 0))
 
-        # 记录举手时间，用于 _start_flow 判定 5 秒内是否伴随举手
         self._last_hand_raise_ts = timestamp
         logger.debug(
             f"信息通报: 收到举手事件 @{timestamp:.1f}s（单独举手不触发信息通报流程）"
@@ -178,7 +174,6 @@ class InfoNoticeRule(BaseRule):
         if not key_moment:
             return
 
-        # 超时自动关闭
         if self._active and timestamp - self._flow_start_sec > 180.0:
             logger.warning(
                 f"信息通报流程超时未结束，自动关闭 flow_id={self._flow_id}"

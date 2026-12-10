@@ -60,7 +60,6 @@ class IdentityMonitor:
         self.snapshot: Dict[str, dict] = {}
         self._queue: List[dict] = []
 
-    # ------------------------------------------------------------------ 初始化
     def initialize(self) -> bool:
         """构建人脸识别器、锁定器与在岗状态机.
 
@@ -124,7 +123,6 @@ class IdentityMonitor:
             return {role: 0 for role in ROLES}
         return {role: len(self._lock.templates.get(role) or []) for role in ROLES}
 
-    # ------------------------------------------------------------------ 主入口
     def process_frame(
         self, frame: np.ndarray, tracks, timestamp: float
     ) -> Dict[str, Optional[int]]:
@@ -172,7 +170,6 @@ class IdentityMonitor:
         queued, self._queue = self._queue, []
         return queued
 
-    # ------------------------------------------------------------------ 内部
     def _build_people(self, frame, tracks, timestamp: float) -> List[dict]:
         """整理身份锁定输入，按节流缓存人脸特征."""
         people: List[dict] = []

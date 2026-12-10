@@ -82,14 +82,11 @@ class RoleLock:
 
         self.templates: Dict[str, List[np.ndarray]] = {r: [] for r in ROLES}
         self.locked: Dict[str, Optional[int]] = {r: None for r in ROLES}
-        # role -> {"tid": int, "acc": float, "passes": int, "last": float}
         self.pending: Dict[str, dict] = {}
         self._absent_since: Dict[int, float] = {}
-        # role -> {"tid": int, "frames": int}（自动注册/排除法共用的连续帧计数）
         self._station_streak: Dict[str, dict] = {}
         self._elim_streak: Dict[str, dict] = {}
 
-    # ------------------------------------------------------------------ 查询
     def has_templates(self, role: str) -> bool:
         """该角色是否已有底库模板."""
         return bool(self.templates.get(role))
@@ -127,7 +124,6 @@ class RoleLock:
             bucket.pop(0)
         return True
 
-    # ------------------------------------------------------------------ 主更新
     def update(
         self,
         timestamp: float,
@@ -154,7 +150,6 @@ class RoleLock:
         self._tick_pending(timestamp, present_tids)
         return dict(self.locked)
 
-    # ------------------------------------------------------------------ 内部
     def _release_absent(self, timestamp: float, present_tids: set) -> None:
         """锁定后连续不在画面超过阈值 → 释放角色."""
         for role, tid in self.locked.items():
@@ -211,7 +206,7 @@ class RoleLock:
             templates = self.template_matrix(role)
             if templates is None:
                 continue
-            best: Optional[tuple] = None  # (tid, emb, dist)
+            best: Optional[tuple] = None
             for person in people:
                 if person.get("tid") in self.locked.values():
                     continue
@@ -255,7 +250,6 @@ class RoleLock:
             if gap > self._grace:
                 pending = None
             elif pending["tid"] != tid:
-                # 同一人换了追踪 ID：继承已累计时长（ID 抖动容忍）
                 pending["tid"] = int(tid)
         if pending is None:
             pending = {"tid": int(tid), "acc": 0.0, "passes": 0, "last": timestamp}

@@ -38,7 +38,6 @@ class ROIClassifier:
         self._in_out_score_threshold = in_out_threshold
         self._heatmap_threshold = heatmap_threshold
 
-        # 加载 ROI 配置
         self._gaze_rois, self._head_zones = self._load_roi_polygons(
             roi_json_path
         )
@@ -63,7 +62,6 @@ class ROIClassifier:
             gaze_rois = []
             head_zones = []
 
-            # 支持 LabelMe 格式 (shapes 数组)
             shapes = (
                 data.get("shapes", data) if isinstance(data, dict) else data
             )
@@ -80,7 +78,6 @@ class ROIClassifier:
                 if not points:
                     continue
 
-                # 圆形近似为 64 顶点多边形
                 if shape_type == "circle":
                     center_x, center_y = points[0]
                     edge_x, edge_y = points[1]
@@ -157,7 +154,6 @@ class ROIClassifier:
         mask = heatmap_2d > self._heatmap_threshold
 
         if not np.any(mask):
-            # 无超过阈值的区域时退化为峰值位置
             peak_index = np.argmax(heatmap_2d)
             row, col = np.unravel_index(peak_index, heatmap_2d.shape)
             gaze_x = int(col / heatmap_2d.shape[1] * image_width)

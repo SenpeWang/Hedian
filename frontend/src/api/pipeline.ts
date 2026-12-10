@@ -1,4 +1,3 @@
-// HTTP API 客户端: 管线控制接口封装(超时 + 错误规范化)
 import { createLogger } from '../media/logger'
 
 const log = createLogger('api')

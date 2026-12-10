@@ -8,10 +8,6 @@ import math
 from dataclasses import dataclass
 from typing import List
 
-# ---------------------------------------------------------------------------
-# Data structures
-# ---------------------------------------------------------------------------
-
 
 @dataclass
 class GazePoint:
@@ -22,7 +18,6 @@ class GazePoint:
         x: 注视点 x 坐标（像素）。
         y: 注视点 y 坐标（像素）。
     """
-
     timestamp_ms: float
     x: float
     y: float
@@ -36,13 +31,7 @@ class AttentionResult:
         has_turned: 视线是否转动。True 表示视线转动即给予了关注，
             False 表示视线未转动即未给予关注。
     """
-
     has_turned: bool
-
-
-# ---------------------------------------------------------------------------
-# GazeAttentionChecker
-# ---------------------------------------------------------------------------
 
 
 class GazeAttentionChecker:
@@ -83,14 +72,12 @@ class GazeAttentionChecker:
         if point_count < self._min_samples:
             return AttentionResult(has_turned=False)
 
-        # 累计窗口内的帧间欧氏位移
         total_displacement = 0.0
         for index in range(1, point_count):
             dx = gaze_points[index].x - gaze_points[index - 1].x
             dy = gaze_points[index].y - gaze_points[index - 1].y
             total_displacement += math.sqrt(dx * dx + dy * dy)
 
-        # 位移达到阈值即视为转动，也就是给予关注
         return AttentionResult(
             has_turned=total_displacement >= self._min_turn_displacement
         )

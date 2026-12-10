@@ -34,7 +34,6 @@ from modules.tracker.scene_config import SceneConfig, load_scene
 
 logger = logging.getLogger("module.identity")
 
-# 视频元数据可接受的帧率上限(超过即视为畸形时间戳, 回退配置帧率)
 MAX_REASONABLE_FPS = 240.0
 
 _DEFAULT_DET_WEIGHTS = "yolo11_MOT.pt"
@@ -75,7 +74,6 @@ class IdentityModule(BaseModule):
         """模块名称."""
         return "identity"
 
-    # ------------------------------------------------------------------ 初始化
     def initialize(self) -> bool:
         """加载场景、检测器、跟踪器、身份监控组件与存储."""
         try:
@@ -114,7 +112,6 @@ class IdentityModule(BaseModule):
             logger.error(f"身份监控模块初始化失败: {init_error}", exc_info=True)
             return False
 
-    # ------------------------------------------------------------------ 主循环
     def process_video(self, video_path: str) -> None:
         """逐帧处理前置视频.
 
@@ -134,7 +131,6 @@ class IdentityModule(BaseModule):
                     f"读取视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率"
                 )
             fps = float(raw_fps)
-            # 畸形时间戳(如 mpegts 经 -c copy 裁剪)会给出 90000 这类帧率
             if fps > MAX_REASONABLE_FPS:
                 fallback_fps = float(self.config.get("fps", 30.0))
                 logger.warning(
@@ -192,7 +188,6 @@ class IdentityModule(BaseModule):
             except Exception:
                 pass
 
-    # ------------------------------------------------------------------ 结果落盘
     def save_results(self, run_id: str) -> None:
         """保存 key_moments / 离岗明细 / 角色快照.
 
@@ -213,7 +208,6 @@ class IdentityModule(BaseModule):
             len(self._monitor.away_events),
         )
 
-    # ------------------------------------------------------------------ 内部工具
     def _resolve_video_path(self, video_path: str) -> str:
         """解析视频路径（相对路径按项目根，缺省取 config.videos.front）."""
         if not video_path:

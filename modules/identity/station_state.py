@@ -62,7 +62,6 @@ class StationMonitor:
         """
         self._polygons: Dict[str, Polygon] = dict(polygons_px or {})
         self._away_hold = max(0.0, float(away_hold_sec))
-        # identity -> {"absent_since": float|None, "away_start": float|None}
         self._state: Dict[str, Dict[str, Optional[float]]] = {
             identity: {"absent_since": None, "away_start": None}
             for identity in self._polygons
@@ -168,7 +167,6 @@ class StationMonitor:
                 state["away_start"] = None
                 continue
 
-            # 不在工位：先记录离开起点，超过防抖阈值才确认离岗
             if state.get("absent_since") is None:
                 state["absent_since"] = float(timestamp)
             if (

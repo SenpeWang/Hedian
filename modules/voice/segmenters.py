@@ -23,14 +23,12 @@ import numpy as np
 logger = logging.getLogger("module.voice.segmenter")
 
 SAMPLE_RATE = 16000
-# 能量判决的帧长（秒）：20ms 是语音端点检测的常规粒度
 FRAME_SEC = 0.02
 
 
 @dataclass
 class Segment:
     """一个待解码的语音区间（绝对时间，秒）."""
-
     index: int
     start: float
     end: float
@@ -51,7 +49,6 @@ class BaseSegmenter(ABC):
     子类只需实现 `_consume_frame`（逐 20ms 帧判决）与 `_finish`（收尾），
     基类负责帧缓冲、绝对时间对齐与下标编号。
     """
-
     name: ClassVar[str] = "base"
 
     def __init__(self, sample_rate: int = SAMPLE_RATE, **config: Any) -> None:
@@ -64,13 +61,10 @@ class BaseSegmenter(ABC):
         self.sample_rate = int(sample_rate)
         self._frame_len = max(1, int(round(FRAME_SEC * self.sample_rate)))
         self._frame_dur = self._frame_len / self.sample_rate
-        # 未凑满一帧的残留采样，及其在流中的绝对起始时间
         self._pending = np.zeros((0,), dtype=np.float32)
         self._pending_start = 0.0
         self._index = 0
         self._config = dict(config)
-
-    # ── 对外接口 ────────────────────────────────────────────────
 
     def push(
         self, pcm: np.ndarray, start_sec: Optional[float] = None
@@ -142,8 +136,6 @@ class BaseSegmenter(ABC):
         """
         return {"name": self.name, **self._config}
 
-    # ── 子类实现 ────────────────────────────────────────────────
-
     @abstractmethod
     def _consume_frame(
         self, frame: np.ndarray, frame_start: float
@@ -194,7 +186,6 @@ class SilenceVadSegmenter(BaseSegmenter):
     时长硬切，而是在最近 `split_search_sec` 窗口内挑**能量最低点**切分，尽量
     避免把词切成两半。
     """
-
     name = "silence_vad"
 
     def __init__(
@@ -235,7 +226,6 @@ class SilenceVadSegmenter(BaseSegmenter):
         self._speech_start = 0.0
         self._last_voice_end = 0.0
         self._silence_run = 0.0
-        # 最近若干帧的 (帧结束时间, dB)，用于强制切分时找最低能量点
         self._recent: deque = deque()
 
     def _consume_frame(
@@ -280,7 +270,6 @@ class SilenceVadSegmenter(BaseSegmenter):
                 self._in_speech = False
                 self._silence_run = 0.0
 
-        # 长语音保护：超过 max_chunk 在最低能量点切分，避免硬切在字中间
         if (
             self._in_speech
             and (frame_end - self._speech_start) >= self.max_chunk
@@ -389,7 +378,6 @@ class FixedWindowSegmenter(BaseSegmenter):
     仅用于 A/B 对比：不依赖静音检测，按固定步长均匀切分。切点与语音内容无关，
     因此更容易切在字中间；配合 `boundary_overlap_sec` 与跨段句子组装可缓解。
     """
-
     name = "fixed_window"
 
     def __init__(
@@ -474,8 +462,6 @@ class FixedWindowSegmenter(BaseSegmenter):
             "min_speech": self.min_speech,
         }
 
-
-# ── 策略注册表 ──────────────────────────────────────────────────
 
 _SEGMENTER_REGISTRY: Dict[str, Type[BaseSegmenter]] = {}
 

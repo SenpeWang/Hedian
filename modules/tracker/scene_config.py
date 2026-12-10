@@ -35,7 +35,6 @@ class SceneConfig:
         image_size: 多边形归一化所依据的画面尺寸 (w, h).
         roi_path: 屏幕关注区(ROI) 文件路径; 文件不存在时为 None.
     """
-
     room_id: str
     anchors: Dict[str, Tuple[float, float]] = field(default_factory=dict)
     polygons: Dict[str, List[List[float]]] = field(default_factory=dict)
@@ -84,7 +83,6 @@ def load_scene(config: dict, base_dir: Path) -> SceneConfig:
 
     scene = SceneConfig(room_id=room_id)
 
-    # ---- 工位定义 ----
     try:
         if ws_path.is_file():
             data = json.loads(ws_path.read_text("utf-8"))
@@ -110,10 +108,9 @@ def load_scene(config: dict, base_dir: Path) -> SceneConfig:
                 )
         else:
             logger.warning("工位定义文件不存在: %s, 回退到默认工位坐标", ws_path)
-    except Exception as exc:  # 配置错误不应中断推流
+    except Exception as exc:
         logger.error("加载工位定义失败(%s): %s", ws_path, exc, exc_info=True)
 
-    # ---- 屏幕关注区 ROI: 显式配置 > ROI_room{id}.json > ROI.json ----
     try:
         roi_raw = scene_cfg.get("roi")
         candidates = []

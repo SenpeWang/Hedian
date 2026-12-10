@@ -91,15 +91,12 @@ class HeadDetector:
 
         import onnxruntime
 
-        # 官方 API: 从 pip nvidia 包预加载 CUDA/cuDNN 库，供下方 CUDA EP 使用
-        # 该 API 仅 onnxruntime 1.21+ 提供，旧版本需跳过（库由系统 ldconfig 提供）
         preload_dlls = getattr(onnxruntime, "preload_dlls", None)
         if callable(preload_dlls):
             preload_dlls()
         if providers is None:
             providers = ["CUDAExecutionProvider"]
 
-        # 仅使用 GPU
         session_options = onnxruntime.SessionOptions()
         session_options.log_severity_level = 3
         onnxruntime.set_default_logger_severity(3)
@@ -107,7 +104,6 @@ class HeadDetector:
         self._session = onnxruntime.InferenceSession(
             model_path, sess_options=session_options, providers=providers
         )
-        # 硬性要求: 仅允许 GPU 推理; CUDA EP 未生效说明已静默回退 CPU, 立即失败
         if "CUDAExecutionProvider" not in self._session.get_providers():
             raise RuntimeError(
                 f"YOLOv8 头部检测模型 CUDAExecutionProvider 未生效 "
@@ -135,7 +131,6 @@ class HeadDetector:
         """
         image_h, image_w = image.shape[:2]
 
-        # Letterbox 缩放：保持长宽比，灰色填充
         scale = min(self._input_size / image_h, self._input_size / image_w)
         new_width = int(image_w * scale)
         new_height = int(image_h * scale)
@@ -151,7 +146,6 @@ class HeadDetector:
         x_end = pad_x + new_width
         padded[pad_y:y_end, pad_x:x_end] = resized
 
-        # BGR 转 RGB、归一化并转 CHW
         input_tensor = padded[:, :, ::-1].astype(np.float32) / 255.0
         input_tensor = input_tensor.transpose(2, 0, 1)
         input_tensor = np.expand_dims(input_tensor, axis=0)
@@ -160,8 +154,6 @@ class HeadDetector:
             self._output_names, {self._input_name: input_tensor}
         )
 
-        # 输出 [1, 5, 8400] 转置为 [8400, 5]
-        # = [center_x, center_y, width, height, score]
         predictions = outputs[0][0].T
 
         scores = predictions[:, 4]
@@ -171,7 +163,6 @@ class HeadDetector:
         if len(predictions) == 0:
             return []
 
-        # 由中心点与宽高换算边界框（padding 图坐标）
         center_x, center_y = predictions[:, 0], predictions[:, 1]
         head_width, head_height = predictions[:, 2], predictions[:, 3]
         x1 = center_x - head_width / 2
@@ -179,7 +170,6 @@ class HeadDetector:
         x2 = center_x + head_width / 2
         y2 = center_y + head_height / 2
 
-        # NMS
         nms_boxes = np.stack([x1, y1, x2, y2], axis=1).astype(np.float32)
         nms_scores = predictions[:, 4].astype(np.float32)
         indices = cv2.dnn.NMSBoxes(
@@ -194,7 +184,6 @@ class HeadDetector:
 
         indices = np.array(indices).flatten()
 
-        # 去除 padding 偏移并缩放到原图坐标
         heads = []
         for index in indices:
             box_x1 = int((x1[index] - pad_x) / scale)

@@ -117,7 +117,6 @@ class HandRaiser:
         if not tracks:
             return []
 
-        # 1. 姿态检测: 每 frame_step 帧推理一次, 其余帧复用上次结果(对齐 behavior-v1)
         if frame_count % self._frame_step == 0 or self._last_poses is None:
             poses = self._detector.detect_pose(frame)
             self._last_poses = poses
@@ -128,13 +127,11 @@ class HandRaiser:
 
         raised_targets: List[Tuple[int, Optional[str]]] = []
 
-        # 2. 遍历跟踪目标
         for track in tracks:
             track_id = track.track_id
             self._last_seen_frame[track_id] = frame_count
             track_bbox = track.bbox
 
-            # 3. 空间匹配：使用水平中心对齐与 bbox_iou 综合评分匹配 MOT 全身框与 Pose 姿态框
             best_pose: Optional[Dict[str, Any]] = None
             best_score = 0.0
             track_bbox_width = max(1.0, float(track_bbox[2] - track_bbox[0]))
@@ -161,13 +158,11 @@ class HandRaiser:
             if best_pose is None:
                 continue
 
-            # 4. 关键点 EMA 平滑滤波
             raw_keypoints = best_pose["keypoints"]
             keypoints = self._pose_filter.update(track_id, raw_keypoints)
             best_pose_bbox = best_pose["box"]
             pose_bbox_height = float(best_pose_bbox[3] - best_pose_bbox[1])
 
-            # 5. 左右臂举手几何判定（COCO 关键点：左 5/7/9、右 6/8/10 为肩/肘/腕）
             left_arm_raised = is_hand_up(
                 keypoints[5], keypoints[7], keypoints[9], pose_bbox_height
             )
@@ -176,7 +171,6 @@ class HandRaiser:
             )
             is_hand_raised = left_arm_raised or right_arm_raised
 
-            # 6. 时序连续得分累加器
             if track_id not in self._raise_state:
                 self._raise_state[track_id] = {"score": 0, "raised": False}
             raise_state = self._raise_state[track_id]
@@ -199,7 +193,6 @@ class HandRaiser:
             ):
                 raise_state["raised"] = False
 
-            # 7. 冷却期判定与事件触发
             frames_since_last_event = frame_count - self._event_cooldown.get(
                 track_id, -99999
             )
@@ -210,7 +203,6 @@ class HandRaiser:
                 self._event_cooldown[track_id] = frame_count
                 raised_targets.append((track_id, track.identity))
 
-        # 8. 定期清理长期未见轨迹的内部状态缓存
         if frame_count % 600 == 0:
             self._cleanup_expired_tracks(frame_count)
 

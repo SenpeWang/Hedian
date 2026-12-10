@@ -15,7 +15,6 @@ from fastapi import WebSocket
 
 logger = logging.getLogger("web.ws_handler")
 
-# 视频流二进制帧头:1 字节 channel(front=0/pop=1) + 1 字节 type(init=0/media=1/end=2)
 _CHANNEL_FRONT = 0
 _CHANNEL_POP = 1
 _TYPE_CODE = {"init": 0, "media": 1, "end": 2}
@@ -30,10 +29,7 @@ class WSHandler:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._current_playback_sec: float = 0.0
         self._playback_lock = threading.Lock()
-        # 视频流 init 段缓存:view -> fMP4 init bytes;新连接接入时立即下发,
-        # 保证后到的浏览器也能从 init 开始正确解码 MSE。
         self._vis_init_cache: Dict[str, bytes] = {}
-        # 状态快照注入: 总时长/流水线状态/同步器, connect 时补发给前端(刷新即恢复进度)
         self._total_sec: float = 0.0
         self._pipeline_state: Optional[Dict[str, Any]] = None
         self._inference_sync: Optional[Any] = None
@@ -76,7 +72,6 @@ class WSHandler:
         if pipeline_status == "running" and self._inference_sync is not None:
             try:
                 global_sec = self._inference_sync._compute_global_sec()
-                # 排除 inf/nan/负
                 if (
                     global_sec == float("inf")
                     or not (global_sec == global_sec)
@@ -86,7 +81,6 @@ class WSHandler:
             except Exception:
                 global_sec = 0.0
         else:
-            # idle: 未开始或已重置, 进度 0(刷新=重新开始)
             global_sec = 0.0
         msg = {
             "source": "status",
@@ -110,9 +104,7 @@ class WSHandler:
         logger.info(
             f"WebSocket 客户端已连接，当前在线: {len(self._active_connections)}"
         )
-        # 新连接:立即下发已缓存的视频流 init 段(若本轮推理已产出)
         await self._send_cached_vis_inits(websocket)
-        # 补发状态快照: 总时长+当前推理秒+状态, 前端刷新即恢复进度条
         await self.send_status_snapshot(websocket)
 
     def disconnect(self, websocket: WebSocket) -> None:
@@ -164,7 +156,6 @@ class WSHandler:
         if not self._active_connections or not self._loop:
             return
 
-        # done 哨兵：通知前端推理完成
         if not event:
             done_message = json.dumps({"source": "done"}, ensure_ascii=False)
             for connection in list(self._active_connections):
@@ -197,8 +188,6 @@ class WSHandler:
                     logger.error(f"推送 WebSocket 文本消息失败: {send_error}")
         except Exception as json_error:
             logger.error(f"序列化文本事件失败: {json_error}")
-
-    # ── 视频流(fMP4)二进制推送 ───────────────────────────────────
 
     @staticmethod
     def _build_vis_payload(view: str, seg_type: str, data: bytes) -> bytes:
@@ -240,7 +229,6 @@ class WSHandler:
             seg_type: 段类型, init/media/end.
             data: fMP4 段原始字节.
         """
-        # init 段先缓存(无论当前有无连接),保证后到连接能补发
         if seg_type == "init":
             self._vis_init_cache[view] = data
         if not self._active_connections or not self._loop:

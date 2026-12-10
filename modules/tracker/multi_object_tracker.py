@@ -7,7 +7,6 @@ import numpy as np
 
 logger = logging.getLogger("module.tracker")
 
-# 合法工位身份与基准坐标定义
 WORKSTATIONS: Dict[str, tuple] = {
     "LEADER": (1049, 398),
     "ROAD1": (1563, 494),
@@ -122,7 +121,6 @@ class MultiObjectTracker:
             max_recover_distance=300.0,
             max_speed_per_frame=10.0,
         )
-        # 工位基准点：优先用机室配置注入，否则退回代码内默认值
         self.workstations: Dict[str, tuple] = (
             dict(workstations) if workstations else dict(WORKSTATIONS)
         )
@@ -187,7 +185,6 @@ class MultiObjectTracker:
         self.frame_id += 1
         self.initialized = True
 
-        # 分离高低置信度检测（0.5 为 ByteTrack 双阈值分界）
         high_conf_detections = [
             detection
             for detection in detections
@@ -210,7 +207,6 @@ class MultiObjectTracker:
             bbox = raw_track.bbox
             score = float(raw_track.score)
 
-            # 查找已分配的身份
             assigned_identity = None
             for identity_name, mapped_track_id in self.identity_map.items():
                 if mapped_track_id == track_id:

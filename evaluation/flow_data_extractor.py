@@ -38,7 +38,6 @@ class FlowDataExtractor:
             host="localhost", port=6379, db=0, decode_responses=True
         )
 
-        # 动态解析 config.yaml 确定启用的模块
         self._enabled_modules = {"voice", "tracker", "gaze", "behavior"}
         config_path = os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "config.yaml"
@@ -55,7 +54,7 @@ class FlowDataExtractor:
                     self._enabled_modules.add("voice")
                 if modules_cfg.get("tracker", True):
                     self._enabled_modules.add("tracker")
-                    self._enabled_modules.add("gaze")  # gaze 伴随 tracker 启用
+                    self._enabled_modules.add("gaze")
                 if modules_cfg.get("behavior", True):
                     self._enabled_modules.add("behavior")
                 logger.info(
@@ -92,8 +91,6 @@ class FlowDataExtractor:
         if wait:
             logger.info(f"等待所有模块处理到 {end_sec}s...")
             self._wait_all_modules(end_sec, timeout)
-            # 等 progress 后额外 sleep 等各模块 key_moments 文件写完
-            # (progress 是帧处理进度, 事件写盘滞后)
             time.sleep(2.0)
 
         events = {
@@ -154,27 +151,23 @@ class FlowDataExtractor:
         while True:
             progress = self._get_all_module_progress()
 
-            # 无任何 source 进度：模块可能尚未启动或已全部退出，直接提取避免空等
             if not progress:
                 logger.warning(
                     "inference:progress 无可用 source 进度，跳过等待直接提取"
                 )
                 return
 
-            # 所有未结束 source 都已超过目标时间即可返回
             if min(progress.values()) >= target_sec:
                 logger.info(
                     f"所有模块都已处理到 {target_sec}s，进度: {progress}"
                 )
                 return
 
-            # 检查超时
             elapsed = time.time() - wait_start
             if elapsed > timeout:
                 logger.warning(f"等待超时 ({timeout}s)，模块进度: {progress}")
                 return
 
-            # 等待1秒再检查
             logger.debug(f"等待中... 进度: {progress}, 目标: {target_sec}s")
             time.sleep(1)
 
@@ -229,7 +222,6 @@ class FlowDataExtractor:
             with open(path, encoding="utf-8") as file_obj:
                 all_events = json.load(file_obj)
 
-            # 按时间范围过滤
             return [
                 event
                 for event in all_events

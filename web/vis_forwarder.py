@@ -41,7 +41,6 @@ class VisStreamForwarder:
         import redis
 
         self._ws = ws_handler
-        # 二进制 payload,decode_responses=False
         self._redis = redis.Redis(
             host=redis_host,
             port=redis_port,
@@ -54,7 +53,7 @@ class VisStreamForwarder:
 
     def start(self) -> None:
         """启动 front/pop 两条消费线程."""
-        self._stop.clear()  # 重启时清停止信号,否则 _consume 线程 while 条件立即为假秒退
+        self._stop.clear()
         for view in self._views:
             thread = threading.Thread(
                 target=self._consume,
@@ -64,7 +63,6 @@ class VisStreamForwarder:
             )
             thread.start()
             self._threads.append(thread)
-        # 打印实际 Redis 目标:数据写 db15 而转发读 db0 时前端只会黑屏,必须可见
         kwargs = getattr(self._redis.connection_pool, "connection_kwargs", {}) or {}
         logger.info(
             "VisStreamForwarder 启动,消费 front/pop db=%s key=%sfront",
@@ -121,10 +119,6 @@ class VisStreamForwarder:
                         seg_type = fields.get(b"type", b"").decode()
                         data = fields.get(b"data", b"")
                         if seg_type == "end":
-                            # 转发 end 后继续消费(不 return 退出):
-                            # 实测出现过 end 提前落流的间歇现象(触发源未定位), 线程退出会导致
-                            # 其后全部 media 段无人转发→前端该视角断供失步; 继续读则即便 end
-                            # 提前出现, 后续 media 仍能送达前端(前端 EOS 有宽限期兜底)
                             self._ws.send_vis_chunk(view, "end", b"")
                             continue
                         self._ws.send_vis_chunk(view, seg_type, data)

@@ -47,7 +47,6 @@ class FingerFileDetector(BaseDetector):
         self.merge_sec: float = merge_sec
         self.role_cooldown_sec: float = role_cooldown_sec
         self.grace_frames: int = grace_frames
-        # 最近一次判定为指向文件的帧号与角色（用于遮挡宽限延续）
         self._last_pointing_frame: int = -10_000
         self._last_pointing_role: Optional[str] = None
 
@@ -98,7 +97,6 @@ class FingerFileDetector(BaseDetector):
                 file_bboxes_hit.append(hand_bbox)
 
         if not file_bboxes_hit:
-            # 遮挡宽限：短暂漏检仍视为持续指向，顺延合并窗口避免切成多段
             within_grace = (
                 frame_count - self._last_pointing_frame
             ) <= self.grace_frames

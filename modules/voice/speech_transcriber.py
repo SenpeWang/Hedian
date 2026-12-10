@@ -16,10 +16,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("module.voice.transcriber")
 
-
-# 后处理纠错规则
 CORRECTIONS = [
-    # 请求监护
     ("请调监控", "请求监护"),
     ("请调监护", "请求监护"),
     ("请台监护", "请求监护"),
@@ -28,19 +25,15 @@ CORRECTIONS = [
     ("请求进入", "请求监护"),
     ("请求接入", "请求监护"),
     ("台军务", "请求监护"),
-    # 核实/核对
     ("合适正确", "核实正确"),
     ("合适", "核实"),
-    # 执行
     ("可以进行", "可以执行"),
-    # 常见术语
     ("试验", "实验"),
     ("业证", "验证"),
     ("注入条件", "出入条件"),
     ("处理条件", "出入条件"),
     ("可以报警了", "报警"),
     ("正常出发", "正常触发"),
-    # 幻觉过滤
     ("请使用简体中文输出", ""),
     ("请不吝点赞", ""),
     ("订阅", ""),
@@ -68,7 +61,6 @@ def apply_corrections(text: str) -> str:
     return re.sub(r"[。，]{3,}", "。", corrected)
 
 
-# ======================== Qwen3-ASR 辅助函数 ========================
 def _read_attr_or_key(item: Any, *names: str, default: Any = None) -> Any:
     """按候选名依次读取字典键或对象属性.
 
@@ -243,7 +235,6 @@ class SpeechTranscriber:
             import torch
             from qwen_asr import Qwen3ASRModel
 
-            # 配置推理参数（与 run_infer.py 评估链路对齐：贪心 + no_repeat_ngram=3）
             device_map = "cuda:0" if self.device == "cuda" else "cpu"
             torch_dtype = (
                 getattr(torch, self.torch_dtype)
@@ -263,7 +254,6 @@ class SpeechTranscriber:
                 "max_inference_batch_size": 1,
             }
 
-            # 如果有 aligner 并且路径存在，则使用它
             if self.aligner_path and os.path.exists(self.aligner_path):
                 kwargs["forced_aligner"] = self.aligner_path
                 kwargs["forced_aligner_kwargs"] = {
@@ -286,8 +276,6 @@ class SpeechTranscriber:
         except Exception as e:
             logger.error(f"模型加载失败: {e}", exc_info=True)
             raise
-
-    # ============ 流式转写（增量读入 + 在线切片 + 逐段解码） ============
 
     def transcribe_stream(
         self,
@@ -343,14 +331,13 @@ class SpeechTranscriber:
         if total_sec <= 0 and not is_live_source(source):
             try:
                 total_sec = self._probe_duration(source)
-            except Exception as probe_error:  # 时长探测失败不影响转写
+            except Exception as probe_error:
                 logger.warning(
                     "总时长探测失败，进度百分比将不可用: %s", probe_error
                 )
                 total_sec = 0.0
 
         overlap = max(0.0, float(boundary_overlap_sec))
-        # 环形缓冲需覆盖：切片策略回看窗口 + 左上下文 + 余量
         ring = PcmRing(
             retain_sec=segmenter.retain_sec() + overlap + 2.0,
             sample_rate=self.sample_rate,
@@ -377,7 +364,6 @@ class SpeechTranscriber:
                 segment: segmenters.Segment 实例.
             """
             nonlocal segment_count
-            # 向前多取 overlap，给模型左上下文，降低段首丢字概率
             take_start = max(0.0, segment.start - overlap)
             pcm = ring.slice(take_start, segment.end)
             if pcm.size < int(self.sample_rate * 0.1):
@@ -428,7 +414,6 @@ class SpeechTranscriber:
                             }
                         )
                 else:
-                    # 无字级时间戳时退回段级，起点按整段摊平
                     segment_words.append(
                         {
                             "word": text,
@@ -466,7 +451,6 @@ class SpeechTranscriber:
                     block_start = cursor_sec
                     ring.append(pcm, block_start)
                     cursor_sec = block_start + len(pcm) / self.sample_rate
-                    # 进度按 0.3s 节流，避免每 0.2s 都触发一次上报
                     if (
                         progress_callback
                         and cursor_sec - last_progress_sec >= 0.3
@@ -488,7 +472,6 @@ class SpeechTranscriber:
         )
         return all_words
 
-    # ======================== 媒体辅助 ========================
     @staticmethod
     def _probe_duration(path: str) -> float:
         """用 ffprobe 获取媒体时长（秒）.
@@ -516,11 +499,6 @@ class SpeechTranscriber:
         return _safe_float(result.stdout.strip(), 0.0)
 
 
-# ======================== 文本归一化与关键词提取 ========================
-
-# 严格 9 字码模式：1位数字 + 3位字母 + 3位数字 + 2位字母 = 9 字符
-# 按用户要求：九字码一定是九位数,否则就是识别错了,不接受其他长度
-# 合法归一化后的设备码类型正则匹配（支持 1EAS013VB, T1RPA034, RPA34FU, LCO3.6.6, SM3）
 NORM_DEVICE_PATTERN = re.compile(
     r"("
     r"1EAS\d{3}[A-Z]{2}"
@@ -622,7 +600,6 @@ def normalize_spoken_text(text: str) -> str:
         return ""
     text = unicodedata.normalize("NFKC", str(text)).upper()
 
-    # 替换中文“点”为小数点“.”
     text = text.replace("点", ".")
 
     for word, letter in LETTER_WORDS.items():
@@ -632,25 +609,19 @@ def normalize_spoken_text(text: str) -> str:
         lambda match: _convert_cn_number(match.group(0)),
         text,
     )
-    # 常用音译前缀和数字归一化
     text = text.replace("11ES", "1EAS")
     text = text.replace("1ES", "1EAS")
     text = text.replace("EES", "1EAS").replace("EEX", "1EAS")
-    # 用负向后行断言，避免对已归一化的 "1EAS" 再次添加前缀变成 "11EAS"
     text = re.sub(r"(?<![1-9])EAS", "1EAS", text)
     text = text.replace("ES", "1EAS")
 
-    # RPR 纠错归一为 RPA
     text = text.replace("RPR", "RPA")
 
-    # 只保留字母数字和小数点
     return re.sub(r"[^A-Z0-9\.]", "", text)
 
 
-# 中文数字字符（用于宽松匹配原文本中的设备码片段）
 _CN_DIGITS = "零〇洞一幺腰二两三四五六七八九"
 
-# 宽松设备码匹配模式：在原文本中识别各种可能的设备码片段（包括 EAS/ES/EES/EEX, TRPA/T1RPA/RPA/RPR, LCO, SM）
 LOOSE_DEVICE_PATTERN = re.compile(
     rf"(?:"
     rf"[1-9{_CN_DIGITS}]?EAS[a-zA-Z0-9{_CN_DIGITS}]+"
@@ -685,7 +656,6 @@ def normalize_devices_in_text(text: str) -> str:
     if not text:
         return ""
 
-    # 预处理：去除所有的空格和制表符，以匹配 ASR 偶发的空格分割（如 "E E S" 或 "T 1 R P A"）
     cleaned_text = re.sub(r"\s+", "", text)
 
     def _normalize_device_code(match) -> str:
@@ -698,7 +668,6 @@ def normalize_devices_in_text(text: str) -> str:
             长度合法时返回归一化结果，否则原样返回.
         """
         normalized = normalize_spoken_text(match.group(0))
-        # 根据前缀严格校验其各自正确的字符长度
         is_valid = False
         if normalized.startswith("1EAS"):
             is_valid = len(normalized) == 9
@@ -713,12 +682,11 @@ def normalize_devices_in_text(text: str) -> str:
 
         if is_valid:
             return normalized
-        return match.group(0)  # 长度或格式不符，不予归一化，保留原样
+        return match.group(0)
 
     return LOOSE_DEVICE_PATTERN.sub(_normalize_device_code, cleaned_text)
 
 
-# 拼音模糊编辑距离（Levenshtein 距离）匹配算法
 def match_keyword_by_pinyin_levenshtein(
     text: str,
     keyword: str,
@@ -748,7 +716,6 @@ def match_keyword_by_pinyin_levenshtein(
     if text_count < keyword_count:
         return False
 
-    # 滑动窗口比对拼音序列
     for window_offset in range(text_count - keyword_count + 1):
         win_end = window_offset + keyword_count
         sub_pinyins = text_pinyins[window_offset:win_end]
@@ -777,15 +744,12 @@ def match_keyword_by_pinyin(text: str, keyword: str) -> bool:
     if keyword in text:
         return True
 
-    # 动态设定最大编辑距离
     max_distance = 1 if len(keyword) >= 4 else 0
     return match_keyword_by_pinyin_levenshtein(
         text, keyword, max_distance=max_distance
     )
 
 
-# 关键词识别：(关键词, 标签) 列表 - 标签是发送给规则模块的 key_moment 值
-# 变体词归一化到标准标签，避免重复保存（如"监护"→"请求监护"，"核实"→"核对"）
 KEYWORD_LABELS = [
     ("请求监护", "请求监护"),
     ("监护", "请求监护"),
@@ -802,7 +766,6 @@ KEYWORD_LABELS = [
     ("机组长", "机组长"),
     ("请讲", "请讲"),
     ("请监护", "请监护"),
-    # 实测 ASR 误识(2026-10-18 camFRONT 段): 归一化到标准标签
     ("请别结束", "请求监护"),
     ("接着呢", "机组长"),
 ]
@@ -851,7 +814,6 @@ def process_transcribed_words(
     max_word_len = max((len(word) for word in protected), default=0)
     tail_horizon = max(0, max_word_len - 1)
 
-    # 分句：按停顿切分（保护词内部不断句）
     sentences = []
     current_sentence = []
     tail_text = ""
@@ -877,25 +839,15 @@ def process_transcribed_words(
         if not raw_text.strip():
             continue
 
-        # 关键纠错：让比对和最终通知文本均使用纠错后的规范汉字，以便能够正确匹配并上报“请求监护”等关键事件
         text = apply_corrections(raw_text)
         audio_timestamp = round(sentence_words[0]["start"], 2)
 
-        # 设备码提取：用 finditer 拆分串联码，提取所有合法 9 字符设备码
         normalized_text = normalize_spoken_text(text)
         device_codes = [
             match.group(1)
             for match in NORM_DEVICE_PATTERN.finditer(normalized_text)
         ]
 
-        # 收集所有匹配的关键字，并**按其在句中的实际出现位置排序**。
-        #
-        # 关键修复：同一句可能同时包含岗位词、"请讲"和"收到"（例如
-        # "一回路请讲我给拿一下程序…好收到开始关"）。若按 KEYWORD_LABELS 的表内
-        # 顺序输出，"收到"（表内第 10 项）会先于"一回路/请讲"（第 11/14 项）到达
-        # 规则层，此时流程尚未启动，确认信号被当作无效事件丢弃，流程只能等到
-        # MAX_FLOW_SEC 超时才结束。按文本位置排序后，规则层即可按
-        # 岗位词 → 请讲 → 收到 的真实先后完成"启动并立即确认"。
         def _position_in_text(keyword: str) -> int:
             """返回关键词在句中的首次出现位置；拼音模糊匹配（字面不存在）时返回 -1.
 
@@ -914,7 +866,6 @@ def process_transcribed_words(
         found: List[tuple] = []
         order_index = 0
 
-        # 设备码沿用"先输出"的既有行为（各规则按事件独立触发，与关键词无顺序依赖）
         for device_code in device_codes:
             found.append((order_index, device_code))
             order_index += 1
@@ -922,7 +873,6 @@ def process_transcribed_words(
         keyword_hits: List[tuple] = []
         for keyword, label in KEYWORD_LABELS:
             if keyword == "收到":
-                # "收到" 容易在长段落中误报，仅在完全一致或满足拼音相似度时才上报
                 matched = text.strip() == "收到" or match_keyword_by_pinyin(
                     text, keyword
                 )
@@ -931,7 +881,6 @@ def process_transcribed_words(
             if not matched:
                 continue
             position = _position_in_text(keyword)
-            # 拼音近似匹配（字面不存在）时排到所有字面命中之后，并保持表内相对顺序
             keyword_hits.append(
                 (position if position >= 0 else len(text) + order_index, label)
             )
@@ -942,7 +891,6 @@ def process_transcribed_words(
             found.append((order_index, label))
             order_index += 1
 
-        # 去重（保持排序后的顺序）
         seen = set()
         unique_keywords = []
         for _, key_moment in found:
@@ -950,8 +898,6 @@ def process_transcribed_words(
                 seen.add(key_moment)
                 unique_keywords.append(key_moment)
 
-        # 每句推一条事件（带完整 text + key_moment 列表）
-        # 如果有关键词/设备码，第一个事件带 text，后续事件只带 key_moment
         if unique_keywords:
             first = True
             for key_moment in unique_keywords:
@@ -965,7 +911,6 @@ def process_transcribed_words(
                     first = False
                 events.append(event)
         else:
-            # 没有关键词也推送完整文本（用于推理流展示）
             events.append(
                 {
                     "localSec": audio_timestamp,

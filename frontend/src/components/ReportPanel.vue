@@ -18,11 +18,8 @@ const emit = defineEmits<{ toggle: [flowId: string] }>()
 
 const cardsEl = ref<HTMLElement | null>(null)
 
-// 打字机(shownText + shownLen), 完成态切换在 composable 内(card.streaming=false)
 const { shownText } = useTypewriter(toRef(props, 'segCards'))
 
-// 滚底: 依赖打字机已揭示文本(think+report), 使逐字揭示的正文也能实时滚到最新
-// 仅依赖 streamBuffer/reportText 会在后端发完、打字机仍逐字揭示时停止滚动, 导致正文追不上
 useScrollBottom(cardsEl, () =>
   props.segCards.map((c) => shownText(c, 'think') + shownText(c, 'report')).join('\n')
 )
@@ -53,7 +50,7 @@ function cardLabel(flowType: string) {
 <template>
   <div class="panel">
     <div class="panel-title">📋 流程评价</div>
-    <!-- 固定栏: 汇总统计(不随评价卡片滚动) -->
+
     <div class="report-stats">
       <div class="summary-grid">
         <div>
@@ -82,7 +79,7 @@ function cardLabel(flowType: string) {
         </div>
       </div>
     </div>
-    <!-- 滑动栏: 流程评价卡片 -->
+
     <div ref="cardsEl" class="panel-body">
       <div>
         <div
@@ -111,13 +108,11 @@ function cardLabel(flowType: string) {
             ></div>
           </div>
 
-          <!-- 🧠 大模型思考推理过程展示框 (打字中与打字完成全时段常驻显示) -->
           <div v-if="shownText(card, 'think')" class="think-block">
             <div class="think-title">🧠 思考推理过程</div>
             <div class="think-body">{{ shownText(card, 'think') }}</div>
           </div>
 
-          <!-- 📋 正式评价报告正文 -->
           <div class="sc-detail">{{ shownText(card, 'report') }}</div>
         </div>
       </div>

@@ -33,10 +33,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger("module.voice.sentence")
 
-# 重叠解码时，判定"重复词"的时间容差（秒）
 DEDUP_TOLERANCE_SEC = 0.02
 
-# 保护词兜底表（当无法从 KEYWORD_LABELS 派生时使用）
 DEFAULT_PROTECTED_WORDS: Tuple[str, ...] = (
     "一回路",
     "二回路",
@@ -52,7 +50,6 @@ DEFAULT_PROTECTED_WORDS: Tuple[str, ...] = (
     "通报完毕",
 )
 
-# 句尾是保护词未完成前缀时，额外挂起封句的最长秒数（防止上屏被无限延迟）
 DEFAULT_PROTECTED_HOLD_SEC = 2.0
 
 
@@ -78,7 +75,7 @@ def resolve_protected_words(
             if len(text) >= 2 and text not in words:
                 words.append(text)
         return tuple(words)
-    if override is not None:  # 显式传入空序列 → 关闭保护
+    if override is not None:
         return ()
 
     try:
@@ -91,7 +88,7 @@ def resolve_protected_words(
                 derived.append(keyword)
         if derived:
             return tuple(derived)
-    except Exception as derive_error:  # 派生失败不影响主流程
+    except Exception as derive_error:
         logger.debug("保护词派生失败，使用内置兜底表: %s", derive_error)
 
     return DEFAULT_PROTECTED_WORDS
@@ -144,7 +141,6 @@ def tail_is_protected_prefix(
     if not tail_text or not protected_words:
         return False
     for word in protected_words:
-        # 只取真前缀（不含整个词）：完整保护词结尾已是安全断点
         for split_at in range(1, len(word)):
             if tail_text.endswith(word[:split_at]):
                 return True
@@ -180,19 +176,14 @@ class SentenceAssembler:
         self.dedup_tolerance_sec = float(dedup_tolerance_sec)
         self.protected_words = tuple(resolve_protected_words(protected_words))
         self.protected_hold_sec = max(0.0, float(protected_hold_sec))
-        # 句尾缓冲只需覆盖"保护词长度 - 1"个字符，避免每次拼接整句
         max_word_len = max(
             (len(word) for word in self.protected_words), default=0
         )
         self._tail_horizon = max(0, max_word_len - 1)
         self._tail_text = ""
-        # 已消费词的结束时间上界：用于丢弃重叠区里被重复解码的词
         self._last_end = 0.0
-        # 当前尚未封口的句子（词列表）
         self._pending: List[Dict[str, Any]] = []
         self._sealed_sentences = 0
-
-    # ── 对外接口 ────────────────────────────────────────────────
 
     def push(self, words: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
         """喂入一段解码结果，返回本次"封口"的完整句子.
@@ -217,7 +208,6 @@ class SentenceAssembler:
             end = float(word_item.get("end", start) or start)
             if end < start:
                 end = start
-            # 去重：整词都落在已消费区间内 → 是重叠解码的重复词
             if end <= self._last_end + self.dedup_tolerance_sec:
                 continue
             accepted.append({"start": start, "end": end, "word": text})
@@ -233,7 +223,6 @@ class SentenceAssembler:
                 word_item["start"] - self._pending[-1]["end"]
                 > self.sentence_gap_sec
             ):
-                # 词完整性保护：切点落在保护词内部时不封句，继续拼接
                 if tail_breaks_protected_word(
                     self._tail_text, word_item["word"], self.protected_words
                 ):
@@ -299,8 +288,6 @@ class SentenceAssembler:
             "protected_hold_sec": self.protected_hold_sec,
             "sealed_sentences": self._sealed_sentences,
         }
-
-    # ── 内部 ────────────────────────────────────────────────────
 
     def _append_pending(self, word_item: Dict[str, Any]) -> None:
         """把词加入待拼缓冲，并维护句尾文本缓冲.

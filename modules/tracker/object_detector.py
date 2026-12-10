@@ -95,7 +95,7 @@ class ObjectDetector:
                 confidence = float(bbox.conf[0].cpu().numpy())
                 class_id = int(bbox.cls[0].cpu().numpy())
 
-                if class_id == 0:  # person
+                if class_id == 0:
                     detection_item = {
                         "box": [
                             float(x_min),

@@ -8,12 +8,11 @@ import numpy as np
 from modules.tracker.multi_object_tracker import STrack
 
 IDENTITY_COLORS: Dict[str, tuple] = {
-    "LEADER": (0, 0, 255),  # 红色 (BGR)
-    "ROAD1": (0, 255, 0),  # 绿色
-    "ROAD2": (0, 200, 0),  # 深绿色
+    "LEADER": (0, 0, 255),
+    "ROAD1": (0, 255, 0),
+    "ROAD2": (0, 200, 0),
 }
 DEFAULT_COLOR: tuple = (0, 255, 0)
-# 离岗叠加层配色：已确认离岗=红色告警，防抖期内离开=橙色预警
 AWAY_COLOR: tuple = (0, 0, 255)
 LEAVING_COLOR: tuple = (0, 165, 255)
 
@@ -30,7 +29,6 @@ def _status_overlay(station: Optional[dict]) -> Optional[str]:
     if not station:
         return None
     away_sec = float(station.get("away_sec") or 0.0)
-    # cv2.putText 不支持中文（渲染成 ?），此处统一用 ASCII
     if station.get("away"):
         return f"AWAY {away_sec:.1f}s"
     if away_sec > 0.0:
@@ -105,7 +103,6 @@ def draw_tracks(
 
         overlay = _status_overlay(station)
         if overlay:
-            # 头顶第二行显示离岗/离开时长；贴到画面顶端时改画进框内顶部
             overlay_y = y_min - 34
             if overlay_y < 20:
                 overlay_y = min(y_max - 10, y_min + 26)

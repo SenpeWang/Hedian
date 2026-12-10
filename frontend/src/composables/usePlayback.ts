@@ -1,6 +1,3 @@
-// 播放编排核心: 组合 media 内核(WsClient/MediaBuffer/RateController/RetentionCenter/Scheduler)
-// 职责: 管线状态机 / 主时钟 / 媒体 URL / 速率 / 消息路由(内核→业务 store 回调注入)
-// 消息流单向: WS → 内核 → usePlayback 路由 → 业务 store(useTranscript/useNotify/useReports)
 import { ref, computed, onBeforeUnmount, type Ref } from 'vue'
 import { createMediaBuffer, type MediaBuffer } from '../media/mseBuffer'
 import { RateController } from '../media/rateController'
@@ -23,30 +20,26 @@ const log = createLogger('playback')
  *   等控制方法, 以及业务层延迟注册口 `onBatch`/`onReport`
  */
 export function usePlayback(currentPlaybackSec: Ref<number>) {
-  // ── 播放状态(对外 reactive) ──
   const status = ref<PipelineStatus>('idle')
   const isPlaying = computed(() => status.value === 'running' || status.value === 'starting')
   const totalDuration = ref(0)
-  const globalSec = ref(0) // 后端推理进度(进度条用, 超前播放)
+  const globalSec = ref(0)
   const viewSecs = ref({ front: 0, pop: 0, voice: 0 })
   const playbackRate = ref(1.0)
   const frontMediaUrl = ref('')
   const popMediaUrl = ref('')
-  // 各路供给终止标记: front/pop 收到 end 段即完成; voice 用进度阈值推断完成
+
   const visEnded: Record<ViewId, boolean> = { front: false, pop: false }
 
-  // ── 内核组合 ──
   const rateController = new RateController()
   const scheduler = new Scheduler(250)
   let frontBuf: MediaBuffer | null = null
   let popBuf: MediaBuffer | null = null
-  const _visInitSeen: Record<ViewId, boolean> = { front: false, pop: false } // init 每路只入队一次
+  const _visInitSeen: Record<ViewId, boolean> = { front: false, pop: false }
 
-  // 延迟注册的业务回调(App.vue 创建业务 store 后注入, 破解循环依赖)
   let batchHandler: ((raw: Record<string, unknown>) => void) | null = null
   let reportHandler: ((msg: Record<string, unknown>) => void) | null = null
 
-  // ── 管线状态机(集中赋值, 非法转换 dev 告警) ──
   function setStatus(next: PipelineStatus): void {
     const from = status.value
     if (from === next) return
@@ -56,26 +49,20 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     status.value = next
   }
 
-  // ── MSE 生命周期(重建前显式销毁旧 buffer, 修泄漏) ──
   function initMSE(): void {
     frontBuf?.destroy()
     popBuf?.destroy()
     if (frontMediaUrl.value) {
       try {
         URL.revokeObjectURL(frontMediaUrl.value)
-      } catch {
-        /* 忽略 */
-      }
+      } catch {}
     }
     if (popMediaUrl.value) {
       try {
         URL.revokeObjectURL(popMediaUrl.value)
-      } catch {
-        /* 忽略 */
-      }
+      } catch {}
     }
-    // front/pop 均按纯视频声明:后端 fMP4 在源视频无音轨时用 -an 编码,
-    // 声明 mp4a 会与实际初始化段不符导致 appendBuffer 被拒(表现为一直黑屏)
+
     const frontMS = new MediaSource()
     frontMediaUrl.value = URL.createObjectURL(frontMS)
     frontBuf = createMediaBuffer({
@@ -96,7 +83,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     })
   }
 
-  // ── 视频帧路由(init 去重/end 置完成/media 入 buffer) ──
   function onVisFrame(frame: {
     view: ViewId
     type: 'init' | 'media' | 'end'
@@ -104,12 +90,10 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
   }): void {
     const buf = frame.view === 'front' ? frontBuf : popBuf
     if (!buf) {
-      // 加载时序窗口(MSE 未建)丢段告警: media 段丢了不补发(时间轴从此断档)
       log.error(`no buffer for ${frame.view}, 丢弃 ${frame.type} 段(后端不补发 media!)`)
       return
     }
     if (frame.type === 'init') {
-      // init 段去重: 重复 append 解码配置会破坏 buffer(重连时后端会补发)
       if (_visInitSeen[frame.view]) return
       _visInitSeen[frame.view] = true
       log.info(`INIT ${frame.view} len=${frame.data.byteLength}`)
@@ -125,11 +109,10 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     buf.push(frame.data)
   }
 
-  // ── JSON 消息路由: status/done 本层消化; report/batch 回调业务层 ──
   function onJson(msg: Record<string, unknown>): void {
     if (!msg) return
     const source = msg.source as string | undefined
-    // 连接时后端补发的状态快照: 稳定 totalDuration(不依赖 video 加载)+当前 globalSec
+
     if (source === 'status') {
       const total = msg.totalDuration as number | undefined
       const gs = msg.globalSec as number | undefined
@@ -141,7 +124,7 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     }
     if (source === 'done' || (msg.meta && (msg.meta as { source?: string }).source === 'done')) {
       setStatus('done')
-      // 推理完成: 进度满(不依赖最后 batch 的 globalSec 是否到 total)
+
       if (totalDuration.value > 0) globalSec.value = totalDuration.value
       return
     }
@@ -149,7 +132,7 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
       reportHandler?.(msg)
       return
     }
-    // batch 事件(评估/flow/progress/语音/人数/凝视): globalSec/sourceTimes 本层消化, 其余回调
+
     if (msg.globalSec != null) globalSec.value = msg.globalSec as number
     if (msg.totalDuration && (msg.totalDuration as number) > 0)
       totalDuration.value = msg.totalDuration as number
@@ -163,22 +146,16 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     batchHandler?.(msg)
   }
 
-  // ── WS 客户端 ──
   const wsClient: WsClient = createWsClient({
     url: () => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/data`,
     onVisFrame,
     onJson
   })
 
-  // ── 水位速率 tick: 采水位 + 供给速率差分 → RateController(完成路移出限速) ──
-  // 供给估计: 各未完成路供给位(bufferEnd/viewSec)的差分+当前播放速率 = 供给速率,
-  // 取 min(瓶颈路) EMA 平滑; 用作速率恢复上限, 恒定慢供给下稳定贴供给走(防 0.2x↔1.0x 振荡)
   let _supplyLast: { front: number; pop: number; voice: number } | null = null
   let _supplyLastTime = 0
   let _supplyEma = 1.0
 
-  // ── JSON 进度路死源判定: 连续停滞且落后播放头的源(如模块崩溃后进度恒 0)移出限速 ──
-  // 若不剔除, 其 level 持续深负会把整体速率压死在 RATE_MIN, 后端供完了前端还在爬行
   const _progSeen: Record<string, number> = {}
   const _stallSince: Record<string, number> = {}
   function pathAlive(key: string, sec: number, clock: number, nowMs: number): boolean {
@@ -194,7 +171,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
   }
 
   function rateTick(): void {
-    // LEAD 节流期 append 不产生 updateend, 由 tick 兜底驱动 pump 重试(防空转断链)
     frontBuf?.kick()
     popBuf?.kick()
     const t = currentPlaybackSec.value
@@ -207,7 +183,7 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
       if (!voiceDone && pathAlive('voice', viewSecs.value.voice, t, now)) {
         levels.push(viewSecs.value.voice - t)
       }
-      // 供给速率采样: 只用视频路 bufferEnd(连续平滑), 不用 voice(批量推送跳变会污染估计)
+
       const ends = {
         front: frontBuf && !visEnded.front ? frontBuf.getBufferedEnd() : null,
         pop: popBuf && !visEnded.pop ? popBuf.getBufferedEnd() : null,
@@ -222,12 +198,11 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
         for (const k of ['front', 'pop', 'voice'] as const) {
           const e = ends[k]
           if (e != null && e > 0) {
-            // 供给速率 = 水位增速 + 播放消耗(播放暂停时退化为水位增速, 保守方向)
             rates.push(Math.max(0, (e - _supplyLast[k]) / dt + playbackRate.value))
           }
         }
         if (rates.length) {
-          const bottleneck = Math.min(1.5, Math.min(...rates)) // clamp 上界防 voice 批量跳变
+          const bottleneck = Math.min(1.5, Math.min(...rates))
           _supplyEma = _supplyEma * 0.7 + bottleneck * 0.3
         }
         _supplyLast = { front: ends.front ?? 0, pop: ends.pop ?? 0, voice: ends.voice ?? 0 }
@@ -235,7 +210,7 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
       }
       playbackRate.value = rateController.update(levels, playbackRate.value, _supplyEma)
     }
-    // metrics 快照
+
     metrics.set('clock', currentPlaybackSec.value)
     metrics.set('rate', playbackRate.value)
     metrics.set('bufferLevel', {
@@ -251,7 +226,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
 
   scheduler.every(PLAYBACK.RATE_TICK_MS, rateTick)
 
-  // ── 主时钟上报(供后端评估 wait_playback_reached) ──
   let lastReportSec = 0
   let lastReportReal = 0
   function reportPlaybackProgress(currentSec: number): void {
@@ -263,7 +237,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     wsClient.sendReport(currentSec)
   }
 
-  // ── 进度条 = globalSec/totalDuration(推理进度, 超前播放); 仅 done 强制 100 ──
   const progress = computed(() =>
     status.value === 'done'
       ? 100
@@ -279,7 +252,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
   }
 
-  // ── 全量重置(重新推理) ──
   function resetState(): void {
     totalDuration.value = 0
     globalSec.value = 0
@@ -289,18 +261,17 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     visEnded.pop = false
     _visInitSeen.front = false
     _visInitSeen.pop = false
-    // 死源停滞观测表复位(新一轮推理的源重新获得限速资格)
+
     for (const k of Object.keys(_progSeen)) delete _progSeen[k]
     for (const k of Object.keys(_stallSince)) delete _stallSince[k]
     currentPlaybackSec.value = 0
     lastReportSec = 0
     lastReportReal = 0
     metrics.reset()
-    initMSE() // 重建 MSE(新 objectURL, 清空 buffer)
+    initMSE()
   }
 
   async function startPipeline(): Promise<void> {
-    // 调用方(App.handleStart)已先 resetAll 全量重置(含 MSE 重建), 此处只负责状态机+API
     setStatus('starting')
     try {
       await apiStart()
@@ -317,10 +288,9 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     } catch (e) {
       log.error('停止请求失败:', e)
     }
-    setStatus('stopped') // 用户停止不等于推理完成, 不跳 100%
+    setStatus('stopped')
   }
 
-  // ── 业务层延迟注册(App.vue 创建 store 后调用) ──
   function onBatch(fn: (raw: Record<string, unknown>) => void): void {
     batchHandler = fn
   }
@@ -328,9 +298,6 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     reportHandler = fn
   }
 
-  // ── 生命周期: 启动连接与调度; 卸载全清理 ──
-  // setup 即建 MSE: WS connect 先于 App onMounted 的 resetAll, 不预建则加载时序窗口内
-  // 到达的 media 段被丢弃(后端不补发, 时间轴断档——实测教训); resetAll 会重建一次, 代价可忽略
   initMSE()
   wsClient.connect()
   scheduler.start()
@@ -342,21 +309,16 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     if (frontMediaUrl.value) {
       try {
         URL.revokeObjectURL(frontMediaUrl.value)
-      } catch {
-        /* 忽略 */
-      }
+      } catch {}
     }
     if (popMediaUrl.value) {
       try {
         URL.revokeObjectURL(popMediaUrl.value)
-      } catch {
-        /* 忽略 */
-      }
+      } catch {}
     }
   })
 
   return {
-    // 状态
     status,
     isPlaying,
     progress,
@@ -367,12 +329,12 @@ export function usePlayback(currentPlaybackSec: Ref<number>) {
     globalSec,
     frontMediaUrl,
     popMediaUrl,
-    // 控制
+
     startPipeline,
     stopPipeline,
     resetState,
     reportPlaybackProgress,
-    // 业务层注册
+
     onBatch,
     onReport
   }

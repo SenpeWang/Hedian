@@ -33,7 +33,7 @@ def preload_cuda_libs() -> int:
         成功加载的库数量；没有 nvidia 包或全部失败时返回 0.
     """
     try:
-        import nvidia  # noqa: F401  (仅用于定位 site-packages 路径)
+        import nvidia
     except ImportError:
         logger.warning("未找到 nvidia pip 包，跳过 CUDA 库预加载")
         return 0
@@ -46,7 +46,6 @@ def preload_cuda_libs() -> int:
         logger.warning("nvidia 包目录下没有 .so，跳过预加载")
         return 0
 
-    # 依赖有先后关系，多轮扫描：每轮只加载「本轮能加载成功」的，直到不再有进展
     loaded = 0
     for _ in range(4):
         progressed = False

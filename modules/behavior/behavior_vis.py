@@ -17,16 +17,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-# 机箱(ROI)区域定义（唯一真源，相对 camPOP 1920x1080）
 SCREEN_POLYGONS: List[List[Tuple[int, int]]] = [
-    # ROI1 控制台屏幕区
     [(1054, 799), (1549, 473), (1648, 545), (1153, 895)],
-    # ROI2 右侧机箱
     [(1535, 459), (1608, 350), (1720, 392), (1674, 511)],
-    # ROI3 上方仪表盘（与 ROI2 共用右下边，故为 6 点）
     [(1514, 354), (1580, 239), (1684, 251), (1720, 360),
      (1608, 350), (1535, 459)],
-    # ROI4 左下机柜
     [(510, 1080), (1010, 780), (1188, 1008), (1093, 1080)],
 ]
 
@@ -46,7 +41,6 @@ def screen_polygons_as_tuples() -> List[Tuple[str, np.ndarray]]:
     ]
 
 
-# 机箱多边形标注基准分辨率（实际视频分辨率不同时按比例缩放）
 BASE_WIDTH, BASE_HEIGHT = 1920, 1080
 
 
@@ -81,7 +75,6 @@ def scale_screen_polygons(
     ]
 
 
-# 可视化绘制
 def draw_roi_overlay(
     image: np.ndarray,
     polygons: List[Tuple[str, np.ndarray]],
@@ -180,8 +173,6 @@ def draw_trigger(
         )
 
 
-# MediaPipe 21 关键点手部骨架连接（0 手腕, 1-4 拇指, 5-8 食指, 9-12 中指,
-# 13-16 无名指, 17-20 小指）
 HAND_EDGES: List[Tuple[int, int]] = [
     (0, 1),
     (1, 2),
@@ -206,7 +197,6 @@ HAND_EDGES: List[Tuple[int, int]] = [
     (0, 17),
 ]
 
-# 检测框配色（BGR）: hand 橙 / file 黄 / person 绿 / pointing_hand 红
 CLASS_BOX_COLORS: Dict[str, Tuple[int, int, int]] = {
     "hand": (0, 200, 255),
     "file": (255, 255, 0),

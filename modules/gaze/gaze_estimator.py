@@ -37,15 +37,12 @@ class GazeEstimator:
 
         import onnxruntime
 
-        # 官方 API: 从 pip nvidia 包预加载 CUDA/cuDNN 库，供下方 CUDA EP 使用
-        # 该 API 仅 onnxruntime 1.21+ 提供，旧版本需跳过（库由系统 ldconfig 提供）
         preload_dlls = getattr(onnxruntime, "preload_dlls", None)
         if callable(preload_dlls):
             preload_dlls()
         if providers is None:
             providers = ["CUDAExecutionProvider"]
 
-        # 仅使用 GPU
         session_options = onnxruntime.SessionOptions()
         session_options.log_severity_level = 3
 
@@ -56,7 +53,6 @@ class GazeEstimator:
         self._session = onnxruntime.InferenceSession(
             model_path, sess_options=session_options, providers=providers
         )
-        # 硬性要求: 仅允许 GPU 推理; CUDA EP 未生效说明已静默回退 CPU, 立即失败
         if "CUDAExecutionProvider" not in self._session.get_providers():
             raise RuntimeError(
                 f"Gazelle 模型 CUDAExecutionProvider 未生效 "

@@ -76,8 +76,6 @@ class FaceRecognizer:
             min_box_size: 人体框最小边长（像素），太小不值得裁人脸.
             det_score: 人脸检测得分门槛.
         """
-        # 必须在 import insightface/onnxruntime 之前预加载 CUDA 运行库，
-        # 否则 provider .so 解析 libnvrtc/libcudart 失败会静默退回 CPU EP
         from modules.identity.ort_cuda import ensure_onnxruntime_cuda
 
         if ctx_id is not None and ctx_id >= 0:
@@ -86,11 +84,8 @@ class FaceRecognizer:
 
         from insightface.app import FaceAnalysis
 
-        # insightface 0.7.x 的 prepare(ctx_id) 不负责选卡，必须靠 provider_options
         if ctx_id is not None and ctx_id >= 0:
             providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-            # cudnn_conv_algo_search 默认 EXHAUSTIVE 会对每个新输入形状重新 benchmark，
-            # 人脸裁剪尺寸逐帧变化时会反复搜索、造成秒级抖动，这里固定为 HEURISTIC
             provider_options = [
                 {
                     "device_id": int(ctx_id),
@@ -147,7 +142,7 @@ class FaceRecognizer:
         crop = frame[y1:y2, x1:x2]
         try:
             faces = self._app.get(crop)
-        except Exception as exc:  # 单帧人脸推理失败不应中断主循环
+        except Exception as exc:
             logger.debug("人脸推理失败: %s", exc)
             return None
         if not faces:

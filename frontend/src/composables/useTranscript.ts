@@ -20,7 +20,6 @@ export function useTranscript(currentPlaybackSec: Ref<number>) {
     }
   }
 
-  // 严格同步: 与画面同一时刻, 无提前量
   const voiceEntries = computed(() =>
     Object.values(rawVoiceMap)
       .filter((v) => v.sec <= currentPlaybackSec.value)

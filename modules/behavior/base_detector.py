@@ -20,7 +20,6 @@ class BaseDetector:
         self.fps: float = fps
         self.cooldown_frames: int = int(fps * cooldown_sec)
         self._last_event_frame: int = -10_000
-        # 合并式去重状态：最近一次已记录事件的帧号与角色
         self._last_merged_frame: int = -10_000
         self._last_merged_role: Optional[str] = None
 

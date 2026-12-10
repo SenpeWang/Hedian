@@ -53,17 +53,12 @@ class BaseModule(ABC):
         self._running = False
         self._start_time = 0.0
         self._run_id = None
-        # 本模块产出的 source 集合（push_display 自动登记）：用于退出时上报结束信号
         self._inference_sources: set = set()
-        # 仅代推、不归属本模块的 source：退出时不标记结束（其生命周期归所属模块）
         self._borrowed_sources: set = set()
-        # 归属本模块但进度独立写入的 source：update_progress 时跳过（如 gaze 由内嵌组件异步独立写进度）
         self._independent_progress_sources: set = set()
-        # 进度推送与对齐日志的节流时间戳（统一在 __init__ 初始化，避免方法内 hasattr 懒初始化）
         self._last_progress_push = 0.0
         self._last_align_log_ts = 0.0
 
-        # 订阅评估器触发的即时保存事件
         self.event_bus.subscribe(
             EventTopic.SAVE_KEY_MOMENTS, self._on_save_key_moments
         )
@@ -136,20 +131,17 @@ class BaseModule(ABC):
         self.logger.info(f"模块 {self.module_name} 启动")
         self._running = True
         self._start_time = time.time()
-        self._run_id = run_id  # 存储 run_id 供 process_video 使用
+        self._run_id = run_id
 
         try:
-            # 1. 初始化
             self.logger.info("初始化中...")
             if not self.initialize():
                 self.logger.error("初始化失败")
                 return
 
-            # 2. 处理视频（过程中通过 push_display 自动登记 source，并 per-source 写进度）
             self.logger.info(f"处理视频: {video_path}")
             self.process_video(video_path)
 
-            # 3. 保存结果
             self.logger.info("保存结果...")
             self.save_results(run_id)
 
@@ -164,7 +156,6 @@ class BaseModule(ABC):
             )
         finally:
             self._running = False
-            # 退出即上报所有归属 source 的结束信号（借用 source 排除，由所属模块负责）
             try:
                 if hasattr(self.inference_stream, "mark_owned_done"):
                     owned = self._inference_sources - self._borrowed_sources
@@ -209,7 +200,6 @@ class BaseModule(ABC):
             ):
                 continue
             self.inference_stream.update_module_time(source, current)
-        # 推送进度事件到前端（每 0.3 秒高频更新）
         if total and total > 0:
             now = time.time()
             if now - self._last_progress_push >= 0.3:

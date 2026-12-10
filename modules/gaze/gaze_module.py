@@ -21,11 +21,10 @@ from modules.gaze.storage_gaze import GazeStorage
 
 logger = logging.getLogger("module.gaze")
 
-# 状态颜色（BGR）
 COLOR_MAP = {
-    "IN_ROI": (0, 255, 0),  # 绿色
-    "OUTSIDE_ROI": (0, 0, 255),  # 红色
-    "OUTSIDE_FRAME": (0, 255, 255),  # 黄色
+    "IN_ROI": (0, 255, 0),
+    "OUTSIDE_ROI": (0, 0, 255),
+    "OUTSIDE_FRAME": (0, 255, 255),
 }
 
 
@@ -71,7 +70,6 @@ class GazeModule:
         self._progress_fn = progress_fn
         self._storage = GazeStorage(paths) if paths is not None else None
 
-        # 信息通报流程激活标志
         self._info_notice_active = False
 
         if self._event_bus is not None:
@@ -127,12 +125,11 @@ class GazeModule:
             getattr(paths, "current_run_id", "default") if paths else "default"
         )
 
-        # Gazelle 推理在后台线程执行，不阻塞 tracker 主循环
         self._gaze_executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="gaze"
         )
         self._gaze_future: Optional[Future[Any]] = None
-        self._gaze_lock = threading.Lock()  # 保护 _cached_results 等共享状态
+        self._gaze_lock = threading.Lock()
         self._last_gaze_timestamp = 0.0
 
         logger.info("凝视处理器初始化完成（异步模式）")
@@ -169,7 +166,6 @@ class GazeModule:
 
         self._try_collect_async_result()
 
-        # 告警检查在主线程执行，读取缓存状态
         self._check_alert(timestamp)
 
         self._update_attention(timestamp)
@@ -200,7 +196,7 @@ class GazeModule:
         if self._gaze_future is not None and not self._gaze_future.done():
             return
 
-        frame_copy = frame.copy()  # 提交副本帧，避免主线程继续修改
+        frame_copy = frame.copy()
         self._gaze_future = self._gaze_executor.submit(
             self._run_gaze_detection_safe,
             frame_copy,
@@ -212,7 +208,7 @@ class GazeModule:
     def _try_collect_async_result(self) -> None:
         """检查后台任务是否完成。完成则刷新缓存（_run_gaze_detection_safe 内部已处理）."""
         if self._gaze_future is not None and self._gaze_future.done():
-            exception = self._gaze_future.exception()  # 防止异常被静默吞掉
+            exception = self._gaze_future.exception()
             if exception is not None:
                 logger.warning(f"异步凝视检测失败: {exception}")
             self._gaze_future = None
@@ -257,7 +253,6 @@ class GazeModule:
         all_heads = self._head_detector.detect(frame)
         heads = self._roi_classifier.filter_heads_by_zone(all_heads)
 
-        # 先在局部变量构建结果，再一次性加锁写缓存，减少锁持有时间
         new_results: List[Dict[str, Any]] = []
         new_has_heads = bool(heads)
         new_any_in_roi = False
@@ -323,9 +318,6 @@ class GazeModule:
                 },
             )
 
-        # 告警逻辑（_check_alert）移到主线程 process_frame 中执行，
-        # 避免跨线程竞争 _gaze_away_start_timestamp / _alerting
-
     def _check_alert(self, timestamp: float) -> None:
         """检查告警条件（主线程调用，读取缓存需加锁）.
 
@@ -345,7 +337,6 @@ class GazeModule:
                 and not self._alerting
             ):
                 self._alerting = True
-                # 推理流 data 只含纯展示字段
                 if self._inference_fn:
                     self._inference_fn(
                         "gaze",
@@ -358,7 +349,6 @@ class GazeModule:
                             },
                         },
                     )
-                # 事件流：完整字段供规则状态机使用
                 if self._event_bus:
                     from core.event_bus import EventTopic
 
@@ -394,7 +384,6 @@ class GazeModule:
                     self._storage.save_key_moments(
                         self._run_id, self.get_events()
                     )
-                # 推理流：通知前端告警结束
                 if self._inference_fn:
                     self._inference_fn(
                         "gaze",
@@ -407,7 +396,6 @@ class GazeModule:
                             },
                         },
                     )
-                # 事件流：完整字段供规则状态机使用
                 if self._event_bus:
                     from core.event_bus import EventTopic
 
@@ -600,7 +588,6 @@ class GazeModule:
             关键事件列表副本。
         """
         events = list(self._events)
-        # 视频结束时若仍处于告警状态，按当前帧计算持续时间并追加
         if self._alerting and self._gaze_away_start_timestamp is not None:
             duration = self._latest_timestamp - self._gaze_away_start_timestamp
             events.append(

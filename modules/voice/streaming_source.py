@@ -20,14 +20,10 @@ import numpy as np
 
 logger = logging.getLogger("module.voice.stream")
 
-# 统一工作采样率（与模型、VAD 参数一致）
 SAMPLE_RATE = 16000
-# 每次从管道读取的音频时长（秒）：越小首包延迟越低、系统调用越多
 DEFAULT_BLOCK_SEC = 0.2
-# int16 → float32 归一化系数
 INT16_SCALE = 32768.0
 
-# ffmpeg 视为"无 EOF 直播源"的协议前缀
 _LIVE_SCHEMES = (
     "rtsp://",
     "rtmps://",
@@ -86,13 +82,10 @@ class PcmStream:
         self.ffmpeg_bin = str(ffmpeg_bin)
         self._extra_input_args = list(extra_input_args or [])
         self._proc: Optional[subprocess.Popen] = None
-        # 单块目标采样数；实际读取以字节数为准，末尾块可能更短
         self._block_samples = max(
             1, int(round(self.block_sec * self.sample_rate))
         )
         self.live = is_live_source(self.source)
-
-    # ── 命令与环境 ──────────────────────────────────────────────
 
     def _build_command(self) -> List[str]:
         """组装 ffmpeg 命令：解码任意输入 → 16k 单声道 s16le → stdout.
@@ -108,7 +101,6 @@ class PcmStream:
             "error",
         ]
         if self.live:
-            # 直播源：优先 TCP（丢包可见、可重连），并设置读取超时避免永久挂起
             cmd += ["-rtsp_transport", "tcp", "-rw_timeout", "15000000"]
         cmd += self._extra_input_args
         cmd += [
@@ -124,8 +116,6 @@ class PcmStream:
             "-",
         ]
         return cmd
-
-    # ── 生命周期 ────────────────────────────────────────────────
 
     def open(self) -> None:
         """启动 ffmpeg 子进程（幂等）."""
@@ -168,7 +158,6 @@ class PcmStream:
                 proc.stderr.close()
                 if tail:
                     message = tail.decode("utf-8", errors="ignore")[-500:]
-                    # 主动停止（提前关闭 stdout）会让 ffmpeg 报 Broken pipe，属正常路径
                     if "Broken pipe" in message:
                         logger.debug("ffmpeg 因管道关闭退出: %s", message)
                     else:
@@ -195,8 +184,6 @@ class PcmStream:
         """
         self.close()
 
-    # ── 读取 ────────────────────────────────────────────────────
-
     def __iter__(self) -> Iterator[np.ndarray]:
         """逐块产出 float32 PCM（范围 [-1, 1]）.
 
@@ -206,13 +193,13 @@ class PcmStream:
         if self._proc is None:
             self.open()
         assert self._proc is not None and self._proc.stdout is not None
-        read_bytes = self._block_samples * 2  # int16 = 2 字节/采样
+        read_bytes = self._block_samples * 2
         stdout = self._proc.stdout
         while True:
             raw = stdout.read(read_bytes)
             if not raw:
                 break
-            if len(raw) % 2:  # 丢弃半个采样，避免 frombuffer 报错
+            if len(raw) % 2:
                 raw = raw[:-1]
             if not raw:
                 continue
@@ -299,7 +286,6 @@ class PcmRing:
             chunk_end = chunk_start + len(chunk) / self._sr
             if chunk_end <= start_sec or chunk_start >= end_sec:
                 continue
-            # 换算到块内样本下标，四舍五入保证相邻段拼接无累积漂移
             local_start = int(
                 round((max(start_sec, chunk_start) - chunk_start) * self._sr)
             )

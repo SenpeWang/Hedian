@@ -9,7 +9,7 @@ const props = defineProps<{
 }>()
 
 const scrollEl = ref<HTMLElement | null>(null)
-// 滚底: 行数 + 单句文本实时增长
+
 useScrollBottom(
   scrollEl,
   () => props.entries.length + '|' + props.entries.map((e) => e.text).join('\n')

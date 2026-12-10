@@ -34,7 +34,6 @@ class OCSORTKalman:
 
     状态向量: [center_x, center_y, aspect_ratio, height, v_cx, v_cy, v_a, v_h].
     """
-
     _shared_R = None
     _shared_Q_pos = None
     _shared_Q_vel = None
@@ -142,7 +141,6 @@ class OCSORTKalman:
 
 class TrackState:
     """轨迹状态枚举常量类."""
-
     NEW = 0
     TRACKED = 1
     LOST = 2
@@ -466,9 +464,6 @@ class OCSORTByteTracker:
         for track in self.tentative_tracks:
             track.predict()
 
-        # ============================================================
-        # 阶段一：confirmed tracked + tentative vs high_detections
-        # ============================================================
         tracked_pool = [
             t for t in self.tracked_tracks if t.state == TrackState.TRACKED
         ]
@@ -541,9 +536,6 @@ class OCSORTByteTracker:
             high_measurements[det_idx] for det_idx in unmatched_high_det_idx
         ]
 
-        # ============================================================
-        # 阶段二：lost轨迹 vs 未匹配high_detections (中心距离+速度预测)
-        # ============================================================
         unmatched_lost_tracks = []
         if len(self.lost_tracks) > 0 and len(unmatched_high_measurements) > 0:
             lost_cost_matrix = self._compute_center_distance(
@@ -594,9 +586,6 @@ class OCSORTByteTracker:
         for track in unmatched_tentative:
             track.mark_lost()
 
-        # ============================================================
-        # 阶段二.五：剩余lost轨迹 vs low_detections (中心距离+速度预测)
-        # ============================================================
         remaining_low_measurements = low_measurements
         if len(unmatched_lost_tracks) > 0 and len(low_measurements) > 0:
             lost_low_cost_matrix = self._compute_center_distance(
@@ -634,9 +623,6 @@ class OCSORTByteTracker:
                 low_measurements[det_idx] for det_idx in unmatched_low_det_idx
             ]
 
-        # ============================================================
-        # 阶段三：ByteTrack级匹配 - 未匹配tracked vs 剩余low_detections
-        # ============================================================
         if (
             len(unmatched_confirmed) > 0
             and len(remaining_low_measurements) > 0
@@ -684,9 +670,6 @@ class OCSORTByteTracker:
                 track.update(det["tlwh"], det["score"], frame_id=self.frame_id)
                 activated_tracks.append(track)
 
-        # ============================================================
-        # 阶段四：新轨迹初始化 - 先尝试恢复lost，再创建tentative
-        # ============================================================
         still_lost_tracks = [
             t
             for t in self.lost_tracks
@@ -737,10 +720,6 @@ class OCSORTByteTracker:
             new_track.observation_ages.append(self.frame_id)
             self.tentative_tracks.append(new_track)
 
-        # ============================================================
-        # 阶段四.五：tentative轨迹确认
-        # 连续匹配confirm_frames帧后分配track_id
-        # ============================================================
         newly_confirmed = []
         remaining_tentative = []
         for track in self.tentative_tracks:
@@ -762,13 +741,11 @@ class OCSORTByteTracker:
         activated_tracks.extend(newly_confirmed)
         self.tentative_tracks = remaining_tentative
 
-        # 超时轨迹删除
         for track in self.lost_tracks:
             if self.frame_id - track.frame_id > self.max_time_lost:
                 track.mark_removed()
                 newly_removed_tracks.append(track)
 
-        # 更新轨迹列表
         tracked_ids = set()
         unique_tracked = []
         for t in self.tracked_tracks:

@@ -44,7 +44,6 @@ def _read_box(stream) -> Optional[tuple]:
     size = struct.unpack(">I", header[:4])[0]
     box_type = header[4:8]
     if size == 1:
-        # 64 位扩展 size
         ext = stream.read(8)
         if len(ext) < 8:
             return None
@@ -55,7 +54,6 @@ def _read_box(stream) -> Optional[tuple]:
             return None
         return header + ext + body, box_type
     if size == 0:
-        # box 延伸到 EOF
         body = stream.read()
         return header + body, box_type
     body_size = size - 8
@@ -98,13 +96,11 @@ class VisEncoder:
         self.fps = fps
         self.width = int(width)
         self.height = int(height)
-        # 只有提供原视频路径且显式需要音频时才复用音频轨
         self.with_audio = bool(with_audio and video_path)
         self._stream_key = KEY_PREFIX + view
 
         import redis
 
-        # 二进制 payload,必须 decode_responses=False
         self._redis = redis.Redis(
             host=redis_host,
             port=redis_port,
@@ -139,7 +135,6 @@ class VisEncoder:
             "pipe:0",
         ]
         if self.with_audio:
-            # 不用 -shortest:音频文件会被快速读完,shortest 令 ffmpeg 在音频 EOF 时立即退出不等视频
             cmd += ["-i", self.video_path, "-map", "0:v", "-map", "1:a"]
         else:
             cmd += ["-map", "0:v", "-an"]
@@ -155,7 +150,7 @@ class VisEncoder:
             "-pix_fmt",
             "yuv420p",
             "-g",
-            str(max(1, int(self.fps))),  # 每 ~1s 一个关键帧
+            str(max(1, int(self.fps))),
             "-f",
             "mp4",
             "-movflags",
@@ -203,7 +198,6 @@ class VisEncoder:
         """启动 ffmpeg 子进程与读取/排空线程."""
         if not self.width or not self.height:
             raise RuntimeError("VisEncoder 启动前需设置 width/height")
-        # 无音轨的源视频若仍按 -map 1:a 启动, ffmpeg 会立即退出导致写帧 Broken pipe
         if self.with_audio and not self._probe_has_audio(self.video_path):
             logger.warning(
                 f"VisEncoder[{self.view}] 原视频无音频轨, 改为无音频编码: "
@@ -263,7 +257,6 @@ class VisEncoder:
                     break
                 data, box_type = box
                 if box_type == _MOOF:
-                    # 首次遇到 moof → 之前累积的 ftyp+moov 即 init 段
                     if init_buf and not self._init_sent:
                         self._xadd("init", b"".join(init_buf))
                         self._init_sent = True
@@ -274,18 +267,14 @@ class VisEncoder:
                         self._xadd("media", pending_moof + data)
                         pending_moof = None
                 else:
-                    # ftyp / moov 等头部 box → 累积为 init
                     if not self._init_sent:
                         init_buf.append(data)
-            # 进程结束前 flush 残留 init
             if init_buf and not self._init_sent:
                 self._xadd("init", b"".join(init_buf))
                 self._init_sent = True
         except Exception as e:
             logger.error(f"VisEncoder[{self.view}] 读取循环异常: {e}")
         finally:
-            # end 段必须等 ffmpeg 真正退出后才写入(有界等待):
-            # reader 提前退出而 ffmpeg 仍在产出时立即写 end, 会令转发器误判供给终止
             return_code = None
             for _ in range(15):
                 try:
@@ -360,7 +349,6 @@ class VisEncoder:
         if self._reader:
             self._reader.join(timeout=15)
         if self._reader and self._reader.is_alive():
-            # reader 卡住(ffmpeg 未产出 EOF)才强制杀进程逼出 end
             logger.warning(
                 f"VisEncoder[{self.view}] 读取线程 15s 未结束, 强制终止 ffmpeg"
             )
@@ -369,7 +357,7 @@ class VisEncoder:
             except Exception:
                 pass
             self._reader.join(timeout=5)
-        self._stopped = True  # 此后 feed_frame 幂等短路(reader 已完成收尾)
+        self._stopped = True
         if self._proc:
             try:
                 self._proc.wait(timeout=15)

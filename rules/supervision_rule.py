@@ -34,7 +34,6 @@ class SupervisionRule(BaseRule):
         self._config = config or {}
         self._event_bus: Optional[EventBus] = None
 
-        # 流程状态
         self._active = False
         self._flow_id = 0
         self._flow_counter = 0
@@ -42,27 +41,21 @@ class SupervisionRule(BaseRule):
         self._flow_start_source = ""
         self._target_role = None
 
-        # 内容检查清单
-        # code_repeat: 九字码复述  execution: 执行命令  verification: 核对确认
-        # finger_screen/finger_file: 手指指向屏幕/文件（启动后由事件填充）
         self._checklist = {
-            "code_repeat": False,  # 九字码复述
-            "execution": False,  # 执行命令
-            "verification": False,  # 核对确认
+            "code_repeat": False,
+            "execution": False,
+            "verification": False,
         }
 
-        # 状态机: IDLE → REQUESTING → BOUND → IDLE
         self._state = "IDLE"
-        self._near_start_ts = -1.0  # REQUESTING 中"监护中"连续计时起点
-        self._far_start_ts = -1.0  # BOUND 中"未监护"连续计时起点
+        self._near_start_ts = -1.0
+        self._far_start_ts = -1.0
         self._bind_hold_sec = self._config.get("bind_hold_sec", 10.0)
         self._unbind_hold_sec = self._config.get("unbind_hold_sec", 10.0)
 
-        # 最近举手（时间+角色），供启动时指定监护对象
         self._last_hand_raise_ts = -999.0
         self._last_hand_raise_role = None
 
-        # 各操作员最新距离状态 + 是否曾绑定
         self._operator_states: Dict[str, str] = {}
         self._ever_bound = False
 
@@ -119,7 +112,7 @@ class SupervisionRule(BaseRule):
         self._flow_id = self._next_flow_id()
         self._flow_start_sec = timestamp
         self._flow_start_source = source
-        self._target_role = None  # 启动时不进行默认绑定，通过后续距离动态判断
+        self._target_role = None
         self._operator_states = {}
         self._ever_bound = False
         self._checklist = {
@@ -166,7 +159,6 @@ class SupervisionRule(BaseRule):
             self._state == "BOUND"
         )
 
-        # 若流程结束时从未到位监护，下发“未监护” key_moment
         if not is_supervised:
             no_bind_key_moment = {
                 "localSec": round(timestamp, 2),
@@ -225,17 +217,14 @@ class SupervisionRule(BaseRule):
         if not key_moment:
             return
 
-        # 启动流程判定：语音"监护"/"请求监护"即启动，5秒内举手则指定监护对象
         if not self._active:
             is_supervision_word = key_moment in ["请监护", "请求监护"]
             has_hand_raise = abs(timestamp - self._last_hand_raise_ts) <= 5.0
 
             if is_supervision_word:
-                # 5秒内有举手则用举手者身份，否则不指定（后续通过距离动态绑定）
                 role = self._last_hand_raise_role if has_hand_raise else None
                 self._start_flow(timestamp, source="voice", target_role=role)
 
-        # 流程运行中：非控制关键字视为设备识别码（九字码）
         if self._active:
             is_device_code = key_moment not in [
                 "监护",
@@ -283,10 +272,8 @@ class SupervisionRule(BaseRule):
         """
         payload = event.get("data", {})
         timestamp = payload.get("localSec", event.get("ts", 0))
-        # 身份由跟踪模块赋予后随事件下发；缺失时保留 None，不自行赋予
         role = payload.get("operator")
 
-        # 仅记录举手时间与人员角色
         self._last_hand_raise_ts = timestamp
         self._last_hand_raise_role = role
         logger.debug(f"监护制: 收到举手事件 @{timestamp:.1f}s")
@@ -302,10 +289,8 @@ class SupervisionRule(BaseRule):
         state = payload.get("state", "")
         operator = payload.get("operator", "")
 
-        # 记录每个操纵人员的最新监护状态
         self._operator_states[operator] = state
 
-        # 流程超时兜底（300 秒无进展自动关闭）
         if self._active and timestamp - self._flow_start_sec > 300.0:
             logger.warning(
                 f"监护制流程超时未结束，自动关闭 flow_id={self._flow_id}"
@@ -317,7 +302,6 @@ class SupervisionRule(BaseRule):
             return
 
         any_close = any(s == "监护中" for s in self._operator_states.values())
-        # 已绑定则只检查目标操作员，否则检查全部
         if self._target_role:
             target_far = (
                 self._operator_states.get(self._target_role) == "未监护"
@@ -327,12 +311,10 @@ class SupervisionRule(BaseRule):
                 s == "未监护" for s in self._operator_states.values()
             )
 
-        # 状态机转移
         if self._state == "IDLE":
             pass
 
         elif self._state == "REQUESTING":
-            # REQUESTING → BOUND: "监护中"持续 bind_hold_sec
             if any_close:
                 if self._near_start_ts < 0:
                     self._near_start_ts = timestamp
@@ -354,7 +336,6 @@ class SupervisionRule(BaseRule):
                         f"监护对象={self._target_role}({target_role_name})"
                     )
 
-                    # 下发"监护员已到位" key_moment
                     bind_key_moment = {
                         "localSec": round(timestamp, 2),
                         "key_moment": f"监护员已到位监护{target_role_name}",
@@ -370,7 +351,6 @@ class SupervisionRule(BaseRule):
                 self._near_start_ts = -1.0
 
         elif self._state == "BOUND":
-            # BOUND → IDLE: 目标操作员"未监护"持续 unbind_hold_sec
             if target_far:
                 if self._far_start_ts < 0:
                     self._far_start_ts = timestamp
@@ -382,7 +362,6 @@ class SupervisionRule(BaseRule):
                         f"(人员离开超{self._unbind_hold_sec:.0f}秒)"
                     )
 
-                    # 下发"监护员已离开" key_moment 并关闭流程
                     unbind_key_moment = {
                         "localSec": round(timestamp, 2),
                         "key_moment": f"监护员已离开监护{target_role_name}",

@@ -1,6 +1,3 @@
-// 保留策略中心(播完释放): 报告副本释放
-// 视频媒体窗口由 MediaBuffer.maybeTrim 自治(updateend 驱动, 未播存储[t,t+60]/播完释放[t-8,t])
-// 状态量(人数/凝视)实时显示只存最新值(常数内存), 无需驱逐
 import { metrics } from './metrics'
 
 /** 保留策略中心(播完释放): 报告副本释放策略(视频媒体窗口由 MediaBuffer 自治) */

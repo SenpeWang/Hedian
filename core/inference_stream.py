@@ -9,11 +9,6 @@ from typing import Any, Dict, Set
 
 logger = logging.getLogger("core.inference_stream")
 
-
-# source → 大类(模块) 映射：进度/结束信号字段统一写成 "大类.细粒度"
-# 大类便于按模块聚合查询进度，细粒度仍可取 min 算全局时钟。
-# 例：tracker 模块写 tracker.tracking / tracker.video_front；gaze 虽由 tracker
-# 代写进度，但作为独立模态归属 gaze 大类 → gaze.gaze。
 _SOURCE_CATEGORY: Dict[str, str] = {
     "voice": "voice",
     "tracking": "tracker",
@@ -52,7 +47,6 @@ def _fine_source(field: str) -> str:
     return field.split(".", 1)[-1]
 
 
-# 推理流 Redis key（写入端 / 同步中间件 / 数据提取器 / 模块基类共用，集中定义避免字符串散落）
 KEY_PROGRESS = "inference:progress"
 KEY_SNAPSHOT = "inference:snapshot"
 KEY_EVENT_STREAM = "inference:results:all"
@@ -88,22 +82,17 @@ class InferenceStream:
         self._redis.ping()
         logger.info("InferenceStream (推理流写入端) Redis 连接成功")
 
-        # Redis keys
         self._progress_key = KEY_PROGRESS
         self._snapshot_key = KEY_SNAPSHOT
         self._event_stream_key = KEY_EVENT_STREAM
-        # per-source 结束信号：field=source, value=final local_sec
-        # （模块退出时写入，供中间件剔除已结束 source）
         self._source_done_key = KEY_SOURCE_DONE
 
-        # 立即推送的事件类型
         self._immediate_types: Set[str] = {
             "progress",
             "video_start",
         }
 
         self._event_counter = 0
-        # 各 source 最近 local_sec，模块退出时用于批量上报结束信号
         self._source_last_sec: Dict[str, float] = {}
 
     def update_module_time(self, source: str, local_sec: float) -> None:
@@ -210,10 +199,8 @@ class InferenceStream:
                 )
                 return
 
-            # 记录该 source 的最近 local_sec，供模块退出时上报结束信号
             self._source_last_sec[event_type] = float(event["localSec"])
 
-            # 普通事件直接写入 Stream
             self._event_counter += 1
             local_sec = event["localSec"]
             self._redis.xadd(

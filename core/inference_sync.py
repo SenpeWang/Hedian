@@ -24,9 +24,7 @@ from core.inference_stream import (
 
 logger = logging.getLogger("core.inference_sync")
 
-# 轮询间隔（秒）：仅防 CPU 空转，不绑墙钟播放节奏
 POLL_INTERVAL_SEC = 0.005
-# 死锁兜底（秒）：所有 source 既没全完成、且 global_sec 长时间无推进时强制收尾，防僵尸 run
 INFERENCE_DEADLOCK_TIMEOUT = 600.0
 
 
@@ -68,14 +66,11 @@ class InferenceSync:
         logger.info("InferenceSync (推理同步中间件) Redis 连接成功")
         self._subscribe_flow_events()
 
-        # Redis keys
         self._progress_key = KEY_PROGRESS
         self._snapshot_key = KEY_SNAPSHOT
         self._event_stream_key = KEY_EVENT_STREAM
-        # per-source 结束信号：field=source 名, value=final local_sec
         self._source_done_key = KEY_SOURCE_DONE
 
-        # 主管理进程负责初始化时清理旧数据
         self._redis.delete(
             self._progress_key,
             self._snapshot_key,
@@ -85,7 +80,6 @@ class InferenceSync:
 
         self._push_callback: Optional[Callable[[Dict[str, Any]], None]] = None
 
-        # expected_sources：参与 global_sec min 计算的 source 集合（per-source 粒度）
         self._expected_sources: Set[str] = (
             expected_sources if expected_sources is not None else set()
         )
@@ -94,20 +88,12 @@ class InferenceSync:
         self._stop_event = threading.Event()
         self._running = False
         self._event_counter = 0
-        # 增量读取 Stream 的上次位置（闭区间，下次读取时跳过该 id）
         self._last_stream_id: str = "0-0"
-        # 本地暂存 local_sec > 当前推送时间的事件，下次循环再处理
         self._pending_events: list = []
-        # 已推送到的 global_sec（游标，用于日志/调试）
         self._pushed_global_sec: float = 0.0
-        # 本轮推理是否已推送 done 哨兵
         self._cycle_done: bool = False
-        # 死锁兜底：记录最后一次 global_sec 推进时间
         self._last_progress_ts: float = time.time()
-        # 死锁兜底：最近一次观察到的 global_sec（用于识别真实推进）
         self._last_progress_sec: float = 0.0
-
-    # ── 对外接口 ────────────────────────────────────────────────
 
     def set_push_callback(
         self, callback: Callable[[Dict[str, Any]], None]
@@ -301,8 +287,6 @@ class InferenceSync:
             logger.error(f"获取同步器状态失败: {e}")
             return {}
 
-    # ── 私有辅助 ────────────────────────────────────────────────
-
     def _get_done_sources(self) -> Set[str]:
         """读取已上报结束信号的 source 集合.
 
@@ -323,7 +307,6 @@ class InferenceSync:
         """
         if not self._expected_sources:
             return False
-        # source_done 字段为 "大类.细粒度"，按细粒度名与 expected_sources 比对
         done_fine = {_fine_source(field) for field in self._get_done_sources()}
         return self._expected_sources.issubset(done_fine)
 
@@ -341,9 +324,6 @@ class InferenceSync:
             for source, value in all_progress.items():
                 if source in done_sources:
                     continue
-                # source 为 "大类.细粒度"; 用大类(_SOURCE_CATEGORY 映射)比对 expected
-                # 修正: behavior.video_pop 细粒度名 video_pop 不匹配 expected(behavior)
-                #       改用大类比对, 使 pop 视角进度计入 global_sec
                 fine_source = _fine_source(source)
                 category = _SOURCE_CATEGORY.get(fine_source, fine_source)
                 if (
@@ -414,8 +394,6 @@ class InferenceSync:
             time.time() - self._last_progress_ts > INFERENCE_DEADLOCK_TIMEOUT
         )
 
-    # ── Stream 读取 ─────────────────────────────────────────────
-
     def _read_stream_entries(
         self, count: Optional[int] = None
     ) -> List[Tuple[str, Dict[str, Any]]]:
@@ -465,8 +443,6 @@ class InferenceSync:
                 ids_to_delete.append(entry_id)
         return events, ids_to_delete
 
-    # ── Batch 构建与推送 ─────────────────────────────────────────
-
     def _build_batch(
         self, events: List[Dict[str, Any]], global_sec: float
     ) -> Dict[str, Any]:
@@ -487,7 +463,6 @@ class InferenceSync:
             与各 source 事件组.
         """
         batch = {"globalSec": global_sec, "totalDuration": self.total_sec}
-        # 各视角整体进度(供前端速率引擎)
         try:
             all_progress = self._redis.hgetall(self._progress_key)
             view_secs = {}
@@ -497,7 +472,6 @@ class InferenceSync:
                 except (ValueError, TypeError):
                     continue
                 fine = _fine_source(field)
-                # 视角整体进度归类: tracking/gaze/video_front -> front(取最大, 视角已产出位置)
                 if fine in ("tracking", "gaze", "video_front"):
                     if local_sec > view_secs.get("front", -1):
                         view_secs["front"] = local_sec
@@ -534,8 +508,6 @@ class InferenceSync:
         except Exception as e:
             logger.error(f"调用推送回调失败: {e}")
 
-    # ── 主循环 ──────────────────────────────────────────────────
-
     def _aggregation_loop(self) -> None:
         """对齐推送循环：不限速对齐即发；done 由所有 source 结束驱动."""
         while not self._stop_event.is_set():
@@ -555,23 +527,19 @@ class InferenceSync:
         if self._cycle_done:
             return
 
-        # 实时推送当前 Stream 中的所有事件到前端
         effective_sec = global_sec if global_sec != float("inf") else 999999.0
         self._push_events_up_to(effective_sec)
 
-        # 死锁兜底口径: global_sec 真实增长才算推进(推理慢于实时属正常异步, 不应被强杀)
         if global_sec != float("inf") and global_sec > self._last_progress_sec:
             self._last_progress_sec = global_sec
             self._last_progress_ts = time.time()
 
         all_done = self._all_sources_done()
 
-        # 所有 source 完成 → 收尾并 done
         if all_done:
             self._finish_cycle(effective_sec)
             return
 
-        # 死锁兜底
         if self._is_deadlocked():
             logger.warning(
                 f"推理死锁兜底触发（{INFERENCE_DEADLOCK_TIMEOUT:.0f}s 无推进），强制收尾推送 done"
@@ -612,12 +580,11 @@ class InferenceSync:
             ids_to_delete.extend(more_ids)
             self._pending_events = pending
             self._delete_entries(ids_to_delete)
-            # 滚动修剪已消费的高频视频帧与推理流，确保 Redis 极低内存水位（业务事件流保存在 module:events:* 永久保留）
             if self._event_counter % 20 == 0:
                 try:
                     self._redis.xtrim(
                         self._event_stream_key, maxlen=200000, approximate=True
-                    )  # 增大:保留整个推理期间数据，避免删未读条目导致前端数据缺失
+                    )
                 except Exception:
                     pass
 

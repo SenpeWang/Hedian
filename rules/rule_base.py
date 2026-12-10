@@ -19,7 +19,6 @@ logger = logging.getLogger("rules.base")
 
 class BaseRule(ABC):
     """所有制度的抽象基类."""
-
     @abstractmethod
     def name(self) -> str:
         """制度名称，如 'supervision', 'self_ticket'.
@@ -56,7 +55,6 @@ class BaseRule(ABC):
         """
         if not self.is_active():
             return None
-        # 动态分派给子类的 _close_flow
         return self._close_flow(timestamp=0, source="finalize")
 
     def _next_flow_id(self) -> int:
@@ -168,7 +166,6 @@ class RuleRegistry:
         Args:
             result_dir: 结果目录路径.
         """
-        # 流水线收尾：finalize 关闭活跃流程（触发 FLOW_ENDED）+ 各制度持久化自身产物
         for rule in self._rules.values():
             try:
                 flow = rule.finalize()

@@ -1,5 +1,3 @@
-// 评估报告卡片: 流式 chunk 累积 + 完成态 + 计数; 完成态释放全文副本(RetentionCenter)
-// 评估走直推通道(不参与对齐), 前端播到流程结束点附近由卡片渲染时序承接(语义同现状)
 import { ref, computed, watch } from 'vue'
 import type { SegCard, FlowType } from '../types'
 import { retentionCenter } from '../media/retention'
@@ -38,11 +36,10 @@ export function useReports() {
     const continueSec = (data.continue_sec as number) || (data.duration as number) || 0
     if (!flowId) return
     let card = segCards.value.find((c) => c.flowId === flowId)
-    // token 到达驱动: segment_report_stream 的 data.chunk 按到达累积进 streamBuffer
+
     const chunk = (data.chunk as string) || ''
     const isStream = isStreamMsg(m)
     if (!card) {
-      // 流式态新建: reportText 留空(终态才写), 避免 streamBuffer 与 reportText 混淆
       card = {
         flowId,
         flowType,
@@ -57,13 +54,12 @@ export function useReports() {
     } else {
       if (score > 0) card.score = score
       if (continueSec) card.continueSec = continueSec
-      // 流式 chunk 累积(按 token 到达逐字); 终态用完整 report_text 覆盖
+
       if (chunk && isStream) {
         card.streamBuffer += chunk
       }
       if (reportText && isTerminalMsg(m)) {
         card.reportText = reportText
-        // 不覆盖 streamBuffer、不设 streaming=false: 让 typewriter 自然逐字到 streamBuffer 末尾再停
       }
     }
     if (isTerminalMsg(m) && !completedFlows.has(flowId)) {
@@ -76,7 +72,6 @@ export function useReports() {
     }
   }
 
-  // 完成态翻转(typewriter 追完) → 释放全文副本(显示 fallback reportText)
   watch(
     () => segCards.value.map((c) => `${c.flowId}:${c.streaming}`).join('|'),
     () => {
@@ -91,7 +86,6 @@ export function useReports() {
     segScores.value.length > 0 ? (totalScore.value / segScores.value.length).toFixed(1) : '-'
   )
 
-  // SegCard 展示态收口: collapsed 折叠由本 store 持有修改权, 组件 emit 调用(不直改 prop)
   function toggleCard(flowId: string): void {
     const card = segCards.value.find((c) => c.flowId === flowId)
     if (card) card.collapsed = !card.collapsed

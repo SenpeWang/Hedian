@@ -39,9 +39,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helv
 
 .bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 6px; flex: 1; min-height: 0 }
 
-/* 固定栏: 汇总统计 */
 .report-stats { flex: none; padding: 6px; border-bottom: 1px solid #1e2a42 }
-/* flex 而非 grid: 格子数变化时天然只占一行, 无需改列数 */
+
 .summary-grid { display: flex; gap: 4px; text-align: center }
 .summary-grid > div { flex: 1 1 0; min-width: 0 }
 .summary-grid div { background: #0a0e1a; border-radius: 4px; padding: 4px }

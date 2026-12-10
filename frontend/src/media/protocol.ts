@@ -1,4 +1,3 @@
-// WS 二进制帧协议解析(纯函数): [1字节 channel][1字节 type] + fMP4 段 payload
 import { VIS_CHANNEL, VIS_TYPE, type ViewId, type VisSegType } from './types'
 
 /** 单帧视频流解析结果 */
@@ -8,7 +7,6 @@ export interface VisFrame {
   data: ArrayBuffer
 }
 
-// type code → 段类型 静态反查表(模块级一次构建, 热路径 O(1) 无分配)
 const TYPE_BY_CODE: Record<number, VisSegType> = {
   [VIS_TYPE.init]: 'init',
   [VIS_TYPE.media]: 'media',
@@ -30,7 +28,6 @@ export function parseVisFrame(u8: Uint8Array): VisFrame | null {
   return { view, type, data: u8.subarray(2).slice().buffer }
 }
 
-// ── 评估报告 JSON 消息形状谓词(单一来源: 编排层路由 + 业务层分类共用, 防两份拷贝漂移) ──
 type MsgLike = { source?: unknown; type?: unknown }
 
 /**

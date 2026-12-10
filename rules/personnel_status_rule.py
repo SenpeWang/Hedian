@@ -20,9 +20,7 @@ from rules.rule_base import BaseRule
 
 logger = logging.getLogger("rules.personnel_status")
 
-# 工位角色中文名（用于违规文案）
 _IDENTITY_CN = {"LEADER": "机组长", "ROAD1": "操作员1", "ROAD2": "操作员2"}
-# 违规明细文件名（写入 result_dir/rules/ 下）
 VIOLATIONS_FILENAME = "personnel_status_violations.json"
 
 
@@ -39,7 +37,6 @@ class PersonnelStatusRule(BaseRule):
         self._config = config or {}
         self._event_bus: Optional[EventBus] = None
 
-        # 阈值全部来自配置（落盘可改），代码不留魔法数
         self._gaze_away_sec = float(self._config.get("gaze_away_sec", 60.0))
         self._no_people_sec = float(self._config.get("no_people_sec", 10.0))
 
@@ -48,10 +45,7 @@ class PersonnelStatusRule(BaseRule):
 
         self._no_people_start_ts = None
         self._last_event_ts = 0.0
-        # 工位离岗：离岗口径完全交给 identity.away_hold_sec（连续离开工位
-        # 多边形超过该秒数即确认离岗），本制度不再叠加第二道时长阈值
         self._away_start: Dict[str, float] = {}
-        # 身份 -> 尚未回填时长的离岗违规条目（away_end 时补时长）
         self._open_violation: Dict[str, Dict[str, Any]] = {}
         self._result_dir: Optional[str] = None
 
@@ -74,7 +68,6 @@ class PersonnelStatusRule(BaseRule):
         event_bus.subscribe(
             EventTopic.TRACKER_HEADCOUNT, self._on_people_count
         )
-        # 工位离岗（identity 模块判定并发布）
         event_bus.subscribe(EventTopic.IDENTITY_AWAY, self._on_identity_away)
 
     def set_result_dir(self, result_dir: str) -> None:
@@ -99,7 +92,6 @@ class PersonnelStatusRule(BaseRule):
         Returns:
             无返回内容，违规记录直接追加到 _violations.
         """
-        # 视频收尾时，检查是否仍有未结束的无人值守状态且时长已达阈值
         if self._no_people_start_ts is not None:
             duration_sec = self._last_event_ts - self._no_people_start_ts
             if duration_sec >= self._no_people_sec:
@@ -122,7 +114,6 @@ class PersonnelStatusRule(BaseRule):
                 self._violations.append(violation)
             self._no_people_start_ts = None
 
-        # 收尾时仍有未闭合的离岗：回填时长（违规本身在 away_start 已记录）
         for identity, violation in list(self._open_violation.items()):
             start = self._away_start.get(identity)
             if start is None:
@@ -149,7 +140,6 @@ class PersonnelStatusRule(BaseRule):
         away_duration = payload.get("away_duration", 0)
         heads_count = payload.get("heads_count", 0)
 
-        # 只有持续达到阈值（规程口径 60 秒）才记录违规
         if away_duration < self._gaze_away_sec:
             logger.debug(
                 f"凝视告警忽略: 仅 {away_duration:.1f}秒，"
@@ -186,7 +176,6 @@ class PersonnelStatusRule(BaseRule):
         self._last_event_ts = max(self._last_event_ts, timestamp)
         self._current_people_count = count
 
-        # 当人员少于 1 人时，开始计时，持续 10S 才进行一次记录
         if count < 1:
             if self._no_people_start_ts is None:
                 self._no_people_start_ts = timestamp
@@ -194,7 +183,6 @@ class PersonnelStatusRule(BaseRule):
                     f"人员状态监控: 开始记录无人值守状态计时 @{timestamp:.1f}s"
                 )
         else:
-            # 人数恢复到 >= 1 人，检查是否满足 10S 阈值
             duration_sec = timestamp - self._no_people_start_ts
             if duration_sec >= self._no_people_sec:
                 description = (
@@ -235,8 +223,6 @@ class PersonnelStatusRule(BaseRule):
         self._last_event_ts = max(self._last_event_ts, timestamp)
 
         if event_type == "away_start":
-            # localSec 即离岗起点：identity 已按 away_hold_sec 防抖确认，
-            # 故此处直接记违规，不再等第二道时长阈值
             cn = _IDENTITY_CN.get(identity, identity)
             violation = {
                 "localSec": round(timestamp, 2),
@@ -293,7 +279,6 @@ class PersonnelStatusRule(BaseRule):
                 "thresholds": {
                     "gaze_away_sec": self._gaze_away_sec,
                     "no_people_sec": self._no_people_sec,
-                    # 离岗口径沿用 identity 模块，不在本制度内部另设阈值
                     "station_away_source": "identity.away_hold_sec",
                 },
                 "violations": self._violations,

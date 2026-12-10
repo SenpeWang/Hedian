@@ -35,7 +35,6 @@ class SelfTicketRule(BaseRule):
         self._flow_start_sec = 0
         self._device_code = ""
 
-        # 内容检查
         self._code_read = False
         self._operation_executed = False
         self._confirm_closed = False
@@ -64,7 +63,6 @@ class SelfTicketRule(BaseRule):
             timestamp: 流程开始时间（秒）.
             device_code: 本次自唱票对应的设备九字码.
         """
-        # 关闭上一个自唱票
         if self._active:
             self._close_flow(timestamp, source="new_ticket")
 
@@ -144,7 +142,6 @@ class SelfTicketRule(BaseRule):
         if not key_moment:
             return
 
-        # 不是控制关键字则视为设备识别码
         is_device_code = key_moment not in [
             "监护",
             "请求监护",
@@ -157,8 +154,6 @@ class SelfTicketRule(BaseRule):
             "通告完毕",
         ]
         if is_device_code:
-            # 设计说明：自唱票流程暂不自动启动（待弹窗模块实现后由弹窗信号触发），
-            # 当前仅登记设备码读取状态，不调用 self._start_flow。
             if self._active:
                 self._code_read = True
 

@@ -1,9 +1,8 @@
-// MediaBuffer: MSE SourceBuffer 封装(状态机 + append 队列 + trim + 背压 + EOS 宽限)
 import { PLAYBACK, type ViewId } from './types'
 import type { Logger } from './logger'
 import { metrics } from './metrics'
 
-const EOS_GRACE_MS = 3000 // end 后宽限, 期内新数据到达则取消收尾
+const EOS_GRACE_MS = 3000
 
 type BufferState = 'created' | 'attaching' | 'ready' | 'closed'
 
@@ -50,7 +49,7 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
     if (state !== 'attaching') return
     try {
       sb = ms.addSourceBuffer(codec)
-      sb.mode = 'segments' // 时戳归位
+      sb.mode = 'segments'
       state = 'ready'
       log('info', `addSourceBuffer OK ${codec} (segments)`)
       sb.addEventListener('updateend', onUpdateEnd)
@@ -73,9 +72,7 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
       state = 'closed'
       try {
         if (ms.readyState === 'open') ms.endOfStream()
-      } catch {
-        /* 忽略 */
-      }
+      } catch {}
     }, EOS_GRACE_MS)
     log('info', `EOS 宽限 ${EOS_GRACE_MS}ms 启动`)
   }
@@ -117,10 +114,6 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
     }
   }
 
-  // 常规维护只做头窗删已播 [*, t-8]。
-  // 尾窗(未播内容)不可在常规 tick 删除: 视频流是一次性流式供给(Redis Stream 即时转发),
-  // 供给快于播放时(如 pop ~1.7x vs RATE_MAX=1.0x), 超前段 append 后立即被删即永久丢失,
-  // 播放头追进空洞 → 该视角画面冻死。尾裁仅在配额吃紧时执行(forceTrimTail)。
   function maybeTrim() {
     if (!sb || sb.updating || state !== 'ready') return
     const t = getClock()
@@ -143,7 +136,6 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
     }
   }
 
-  // 配额兜底: 连头带尾一起裁(保留 TAIL 预读), 只在 appendBuffer 报配额满时调用
   function forceTrimTail() {
     if (!sb || sb.updating || state !== 'ready') return
     const t = getClock()
@@ -166,11 +158,7 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
 
   function pump() {
     if (pending || !sb || sb.updating || queue.length === 0 || state !== 'ready') return
-    // append 超前控制: 始终执行(endedWanted 排空也不豁免)——否则 end 段后队列一口气
-    // 全量 appendBuffer 会爆 SourceBuffer 配额(实测 QuotaExceeded 25 万次风暴),
-    // 触发 forceTrimTail 在时间轴上裁出空洞, 从动视角 seek 落洞后减速死等 → 画面停死。
-    // 始终仅当 SB 超前播放头不足 LEAD 才出队, 分批排空, 播到尾自然 flush 触发 EOS。
-    // 节流期无 updateend 事件, 由 rateTick 的 kick() 兜底驱动重试
+
     {
       const bufEnd = sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) : 0
       if (bufEnd - getClock() > PLAYBACK.APPEND_LEAD_SEC) return
@@ -207,9 +195,6 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
   return {
     push: (data: ArrayBuffer) => {
       if (state === 'closed') {
-        // EOS 宽限已触发后又收到新媒体段(供给端存在 end 提早落流的间歇现象):
-        // MSE 规范允许 ended 态 appendBuffer 自动回到 open, 据此复活接收;
-        // 否则该视角此后全部段被静默丢弃 → 播放头追进空洞 → 画面冻死
         if (!sb || ms.readyState === 'closed') return
         log('warn', 'EOS 已触发后又收到媒体段, 复活接收')
         state = 'ready'
@@ -227,7 +212,7 @@ export function createMediaBuffer(deps: MediaBufferDeps): MediaBuffer {
         eosTimer = null
       }
       endedWanted = true
-      // LEAD 节流可能在队列非空时暂停过出队, 这里主动驱动排空(队空则直接触发 EOS)
+
       pump()
       if (queue.length === 0 && !pending && sb && !sb.updating) triggerEOS()
     },

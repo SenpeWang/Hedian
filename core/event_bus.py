@@ -24,39 +24,30 @@ logger = logging.getLogger("core.event_bus")
 
 class EventTopic:
     """消息类型常量(同时也是 Redis Stream key)."""
-
-    # Voice -> EventBus
     VOICE_KEY_MOMENT = "voice.key_moment"
 
-    # Tracker -> EventBus
     TRACKER_PROXIMITY = "tracker.proximity"
     TRACKER_HEADCOUNT = "tracker.headcount"
 
-    # Behavior -> EventBus
     BEHAVIOR_HAND_RAISED = "behavior.hand_raised"
     BEHAVIOR_FINGER_SCREEN = "behavior.finger_screen"
     BEHAVIOR_FINGER_FILE = "behavior.finger_file"
 
-    # Gaze -> EventBus
     GAZE_ATTENTION = "gaze.attention"
     GAZE_ALERT = "gaze.alert"
 
-    # Identity -> EventBus
     IDENTITY_ROLE = "identity.role"
     IDENTITY_AWAY = "identity.away"
 
-    # Rules -> EventBus
     FLOW_STARTED = "flow.started"
     FLOW_ENDED = "flow.ended"
     RULE_KEY_MOMENT = "rule.key_moment"
 
-    # Evaluation -> All modules：通知各模块立即保存 key_moments
     SAVE_KEY_MOMENTS = "save.key_moments"
 
 
 class EventBus:
     """基于 Redis Stream 的发布/订阅消息总线."""
-
     STREAM_PREFIX = "module:events:"
 
     def __init__(
@@ -86,7 +77,6 @@ class EventBus:
         self._consumer_name = (
             consumer_name or f"consumer_{int(time.time() * 1000)}"
         )
-        # 每进程独立消费组实现跨进程广播
         self._consumer_group = f"{self._consumer_name}_group"
         self._subscribers: Dict[str, List[Callable]] = {}
         self._lock = threading.Lock()
@@ -173,7 +163,6 @@ class EventBus:
         stream_key = self._get_stream_key(msg_type)
         self._ensure_consumer_group(stream_key)
 
-        # 若已 start 但 listener 未运行，现在补启动
         if self._running and (
             self._listener is None or not self._listener.is_alive()
         ):
@@ -228,13 +217,12 @@ class EventBus:
             last_ids = {key: ">" for key in stream_keys}
 
             try:
-                # XREADGROUP 阻塞读取，超时 1 秒
                 stream_entries = self._redis.xreadgroup(
                     self._consumer_group,
                     self._consumer_name,
                     last_ids,
                     count=100,
-                    block=1000,  # 1 秒超时
+                    block=1000,
                 )
 
                 if not stream_entries:
@@ -254,7 +242,6 @@ class EventBus:
                                     self._subscribers.get(actual_msg_type, [])
                                 )
 
-                            # 先执行回调全部成功后 xack：避免"先 ack 后回调"在进程退出/回调失败时事件永久丢失
                             for callback in callbacks:
                                 self._safe_call(
                                     callback, event, actual_msg_type
@@ -266,7 +253,6 @@ class EventBus:
 
                         except (json.JSONDecodeError, TypeError) as e:
                             logger.error(f"解析消息失败: {stream_key}, {e}")
-                            # 确认消息，避免重复处理
                             self._redis.xack(
                                 stream_key, self._consumer_group, entry_id
                             )
@@ -276,7 +262,6 @@ class EventBus:
                 time.sleep(1)
             except Exception as e:
                 err_msg = str(e)
-                # NOGROUP 错误：消费者组不存在，自动重建
                 if "NOGROUP" in err_msg:
                     for stream_key in stream_keys:
                         try:
@@ -285,7 +270,6 @@ class EventBus:
                             logger.warning(
                                 f"重建消费者组失败: {stream_key}, {e}"
                             )
-                    # 短暂休眠避免日志刷屏
                     time.sleep(0.5)
                 else:
                     logger.error(f"监听循环异常: {e}")

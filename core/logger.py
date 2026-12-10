@@ -12,7 +12,6 @@ from pathlib import Path
 _FMT = "[%(asctime)s] [%(name)s] %(levelname)s: %(message)s"
 _DATEFMT = "%H:%M:%S"
 
-# root logger 是否已初始化(全局只配一次, 避免重复挂载 handler 导致日志重复输出)
 _ROOT_CONFIGURED = False
 
 

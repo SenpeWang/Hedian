@@ -91,7 +91,6 @@ class FlowEventRecorder:
 
         with self._lock:
             start_payload = self._active_flows.pop(flow_id, {})
-            # 以 FLOW_ENDED 为准，合并开始阶段的信息
             flow_record = {
                 "flow_id": flow_id,
                 "flow_type": payload.get(

@@ -1,6 +1,3 @@
-<!-- 系统通知栏: 两类状态栏
-     · 状态量状态栏(监控室人数/凝视状态): getLatestAt 取最新可得值, 持续显示
-     · 事件流状态栏(流程事件 + 行为检测事件): filter 累积已发生事件, 只增不减 -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { PeopleState, GazeState, NotifyEvent } from '../types'
@@ -16,7 +13,6 @@ const props = defineProps<{
 const flowEl = ref<HTMLElement | null>(null)
 useScrollBottom(flowEl, () => props.events.length)
 
-// 监控室人数颜色：>=3人绿色，1-2人黄色，0人红色
 function peopleColor(): string {
   const n =
     typeof props.people.count === 'number'
@@ -27,13 +23,11 @@ function peopleColor(): string {
   return '#ffaa00'
 }
 
-// 专注人数计算
 function gazeFocusCount(): number | string {
   if (!props.gaze.hasHeads) return '--'
   return props.gaze.anyInRoi ? props.gaze.headsCount : 0
 }
 
-// 专注状态颜色：>=2人绿色，1人黄色，0人红色
 function gazeFocusColor(): string {
   const val = gazeFocusCount()
   if (val === '--') return '#6b7a90'
@@ -51,7 +45,7 @@ function awayPct() {
 <template>
   <div class="panel">
     <div class="panel-title">📊 系统通知</div>
-    <!-- [状态量状态栏] 监控室人数 + 凝视状态: 持续显示当前时刻最新值 -->
+
     <div class="status-stats">
       <div class="stat-grid">
         <div class="stat-block">
@@ -89,7 +83,7 @@ function awayPct() {
         </div>
       </div>
     </div>
-    <!-- [事件流状态栏] 流程事件列表: 累积显示已发生的流程开始/结束 -->
+
     <div ref="flowEl" class="flow-events">
       <div
         v-for="ev in events"

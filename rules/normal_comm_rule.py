@@ -28,11 +28,8 @@ from rules.rule_base import BaseRule
 
 logger = logging.getLogger("rules.normal_comm")
 
-# 岗位词（触发前置条件）
 POST_WORDS = ("一回路", "二回路", "机组长")
-# 岗位词之后多少秒内出现"请讲"则启动流程（也是"新沟通顶掉旧流程"的判定窗口）
 START_WINDOW_SEC = 3.0
-# 流程最长持续秒数
 MAX_FLOW_SEC = 50.0
 
 
@@ -48,17 +45,14 @@ class NormalCommRule(BaseRule):
         self._config = config or {}
         self._event_bus: Optional[EventBus] = None
 
-        # 流程状态
         self._active = False
         self._flow_id = 0
         self._flow_counter = 0
         self._flow_start_sec = 0.0
         self._flow_start_source = ""
 
-        # 待启动状态：最近一次岗位词时间
         self._last_post_word_ts = -999.0
 
-        # MAX_FLOW_SEC 超时计时器（独立线程，不依赖 tracker 事件）
         self._timeout_timer: Optional[threading.Timer] = None
 
     def name(self) -> str:
@@ -78,7 +72,6 @@ class NormalCommRule(BaseRule):
         self._event_bus = event_bus
         event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
 
-    # ---------------- 流程生命周期 ----------------
     def _start_flow(self, timestamp: float, source: str) -> None:
         """启动普通沟通流程.
 
@@ -94,8 +87,6 @@ class NormalCommRule(BaseRule):
         self._flow_id = self._flow_counter
         self._flow_start_sec = timestamp
         self._flow_start_source = source
-        # 消费掉本次配对用到的岗位词记忆：避免同一句里的重复"请讲"反复触发，
-        # 也避免流程结束后 3s 内再来一个"请讲"被误认为新沟通。
         self._last_post_word_ts = -999.0
 
         if self._event_bus:
@@ -115,7 +106,6 @@ class NormalCommRule(BaseRule):
             f"source={source}"
         )
 
-        # 超时计时器：到点自动结束，结束时间固定为 开始时间点 + MAX_FLOW_SEC（视频时间轴）
         self._cancel_timer()
         self._timeout_timer = threading.Timer(
             MAX_FLOW_SEC, self._on_timer_timeout
@@ -164,13 +154,7 @@ class NormalCommRule(BaseRule):
 
         self._active = False
         self._flow_id = 0
-        # 注意：此处**不能**清空 _last_post_word_ts。
-        # 若流程是被"超时"收尾的，而触发收尾的那条事件恰好是下一次普通沟通的
-        # 岗位词（已在 _on_voice_intent 里登记），清空会让紧随其后的"请讲"
-        # 找不到前置岗位词而无法启动新流程（实测缺陷：13:44"机组长请讲"失效）。
-        # 岗位词记忆改由 _start_flow 在"消费配对"时清空。
 
-    # ---------------- 事件处理 ----------------
     def _cancel_timer(self) -> None:
         """取消未触发的超时计时器."""
         if self._timeout_timer is not None:
@@ -207,7 +191,6 @@ class NormalCommRule(BaseRule):
         if not key_moment:
             return
 
-        # 1) 岗位词登记：不受"是否处于流程中"限制
         if key_moment in POST_WORDS:
             self._last_post_word_ts = timestamp
             logger.debug(
@@ -216,7 +199,6 @@ class NormalCommRule(BaseRule):
             )
 
         if self._active:
-            # 2) "收到"提前结束（仅在窗口内有效；超出窗口交由第 3 条按超时收尾）
             if (
                 key_moment == "收到"
                 and timestamp - self._flow_start_sec <= MAX_FLOW_SEC
@@ -224,13 +206,11 @@ class NormalCommRule(BaseRule):
                 self._close_flow(timestamp, source="recv_ack")
                 return
 
-            # 3) 超时收尾：不 return，让同一条事件继续参与第 4/5 步的判定
             if timestamp - self._flow_start_sec >= MAX_FLOW_SEC:
                 self._close_flow(
                     self._flow_start_sec + MAX_FLOW_SEC, source="timeout"
                 )
 
-            # 4) 被新的普通沟通顶掉：岗位词后 START_WINDOW_SEC 内出现"请讲"
             if self._active and key_moment == "请讲":
                 gap = timestamp - self._last_post_word_ts
                 if 0 <= gap <= START_WINDOW_SEC:
@@ -242,14 +222,10 @@ class NormalCommRule(BaseRule):
                     self._start_flow(timestamp, source="voice")
                     return
 
-        # 5) 未处于流程中：岗位词后 START_WINDOW_SEC 内出现"请讲"则启动
         if not self._active and key_moment == "请讲":
             gap = timestamp - self._last_post_word_ts
             if 0 <= gap <= START_WINDOW_SEC:
                 self._start_flow(timestamp, source="voice")
-                # 同句应答：岗位词/"请讲"/"收到"可能在同一句话里，此时"收到"事件
-                # 的排序与时间戳都与"请讲"一致，不能因为三者同句就丢掉该确认信号，
-                # 否则流程只能空等到 MAX_FLOW_SEC 超时才结束。
                 if self._has_ack_after(payload.get("keys"), key_moment):
                     logger.info(
                         f"普通沟通: 请讲 @{timestamp:.1f}s 同句内检测到“收到”，"
@@ -282,7 +258,6 @@ class NormalCommRule(BaseRule):
         try:
             index = ordered.index(current_key)
         except ValueError:
-            # 当前词不在列表中（异常数据）：只要本句含"收到"即按同句应答处理
             return "收到" in ordered
         tail_start = index + 1
         return "收到" in ordered[tail_start:]

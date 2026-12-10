@@ -51,7 +51,6 @@ class FingerScreenDetector(BaseDetector):
         self.screen_overlap_threshold: float = screen_overlap_threshold
         self.max_distance: int = max_distance
         self.debounce_frames: int = debounce_frames
-        # 上升沿状态：当前是否处于持续指向中，以及连续无指向帧数
         self._active: bool = False
         self._idle_frames: int = 0
 
@@ -123,7 +122,6 @@ class FingerScreenDetector(BaseDetector):
         if self._active:
             return events
 
-        # 上升沿：持续指向只记录一次，冷却仅作兜底
         self._active = True
         draw_trigger(frame, triggered_bboxes, "FINGER_SCREEN!")
         if not self._cooldown_ok(frame_count):

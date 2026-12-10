@@ -20,7 +20,6 @@ import numpy as np
 logger = logging.getLogger("module.behavior.utils")
 
 
-# 几何工具（移植自 behavior-v1/finger_screen_pop.py，模块级纯函数）
 def point_in_polygon(point: Tuple[float, float], polygon: np.ndarray) -> bool:
     """射线法判断点是否在多边形内.
 
@@ -135,7 +134,6 @@ def bbox_polygon_overlap_ratio(bbox, polygon: np.ndarray) -> float:
         检测框与多边形交集面积占检测框面积的比例，取值 0~1.
     """
     x1, y1, x2, y2 = bbox
-    # 采样检测框内部网格点判断是否在多边形内
     grid_size_x, grid_size_y = 8, 8
     inside_count = 0
     total_count = 0
@@ -174,7 +172,6 @@ def bbox_iou(box_a, box_b) -> float:
     return inter / union if union > 0 else 0.0
 
 
-# 姿态工具
 def bbox_containment_ratio(inner, outer) -> float:
     """计算 inner 框被 outer 框覆盖的比例（交集面积 / inner 面积）.
 
@@ -197,7 +194,6 @@ def bbox_containment_ratio(inner, outer) -> float:
 
 class PoseTools:
     """姿态几何工具."""
-
     @staticmethod
     def calc_angle(
         point_a: np.ndarray,
@@ -300,8 +296,6 @@ class PoseEMAFilter:
         self.history.clear()
 
 
-# 指向手势（MediaPipe 21 关键点，0 手腕; 1-4 拇指; 5-8 食指; 9-12 中指;
-# 13-16 无名指; 17-20 小指）
 FINGER_KEYPOINTS: Dict[str, Tuple[int, int, int]] = {
     "index": (5, 6, 8),
     "middle": (9, 10, 12),
@@ -309,7 +303,6 @@ FINGER_KEYPOINTS: Dict[str, Tuple[int, int, int]] = {
     "pinky": (17, 18, 20),
 }
 
-# 镜像指序：MediaPipe 偶尔把指序标反，两种顺序都试一遍
 FINGER_KEYPOINTS_MIRRORED: Dict[str, Tuple[int, int, int]] = {
     "index": (17, 18, 20),
     "middle": (13, 14, 16),
@@ -589,7 +582,6 @@ class HandLandmarkExtractor:
         if bbox_width < 2 or bbox_height < 2:
             return None
 
-        # 外扩：补回手腕 / 前臂上下文，MediaPipe 才能稳定检出
         offset_x = int(max(0, math.floor(x1 - bbox_width * pad_ratio)))
         offset_y = int(max(0, math.floor(y1 - bbox_height * pad_ratio)))
         crop_x_end = int(
@@ -601,7 +593,6 @@ class HandLandmarkExtractor:
         if crop_x_end - offset_x < 16 or crop_y_end - offset_y < 16:
             return None
 
-        # 放大：小手的识别率显著提升
         crop = frame[offset_y:crop_y_end, offset_x:crop_x_end]
         crop_height, crop_width = crop.shape[:2]
         scale = 1.0
@@ -617,7 +608,6 @@ class HandLandmarkExtractor:
             )
         input_height, input_width = crop.shape[:2]
 
-        # 把同帧其他手框区域涂黑，避免 MediaPipe 认错手
         for other_bbox in other_bboxes or []:
             other_x1 = int(max(offset_x, other_bbox[0])) - offset_x
             other_y1 = int(max(offset_y, other_bbox[1])) - offset_y
@@ -634,7 +624,6 @@ class HandLandmarkExtractor:
         if not result.multi_hand_landmarks:
             return None
 
-        # 裁剪图内若有多只手，只取中心离 YOLO 框中心最近的那只
         reference_center_x = ((x1 + x2) / 2.0 - offset_x) * scale
         reference_center_y = ((y1 + y2) / 2.0 - offset_y) * scale
         best_points: Optional[np.ndarray] = None
@@ -668,8 +657,6 @@ class HandLandmarkExtractor:
 
 class PoseRoleClassifier:
     """事件触发时刻的姿态角色判别器（手腕匹配 + 鼻尖高度比较）."""
-
-    # COCO 关键点索引与置信度阈值
     NOSE_INDEX: int = 0
     LEFT_WRIST_INDEX: int = 9
     RIGHT_WRIST_INDEX: int = 10
@@ -711,7 +698,6 @@ class PoseRoleClassifier:
         keypoints = keypoints_data.cpu().numpy()
         person_count = len(keypoints)
 
-        # 收集可见手腕（记录其所属人体索引）
         wrists: List[Tuple[int, float, float]] = []
         for person_index in range(person_count):
             left_wrist = keypoints[person_index][self.LEFT_WRIST_INDEX]
@@ -731,7 +717,6 @@ class PoseRoleClassifier:
         if not wrists:
             return None
 
-        # 鼻尖 y 升序：y 最小（头最高）= 机组长
         noses: List[Tuple[int, float]] = []
         for person_index in range(person_count):
             nose = keypoints[person_index][self.NOSE_INDEX]
@@ -739,7 +724,6 @@ class PoseRoleClassifier:
                 noses.append((person_index, float(nose[1])))
         noses.sort(key=lambda item: item[1])
 
-        # 画面内仅一人时默认机组长（机组长站后排，会遮挡操作员）
         if person_count <= 1:
             return ROLE_LEADER
 

@@ -58,11 +58,9 @@ class FlowEvaluationManager:
         self._direct_fn = direct_fn or inference_fn
         self._get_playback_sec_fn = get_playback_sec_fn
 
-        # 评估主模型权重路径, 取自 config.yaml 的 evaluation.model_path
         if model_path is None:
             model_path = "models/evaluation/Qwen3-8B"
 
-        # 多模态事实数据提取器
         redis_client = redis.Redis(
             host="localhost", port=6379, db=0, decode_responses=True
         )
@@ -70,26 +68,21 @@ class FlowEvaluationManager:
             result_dir, redis_client=redis_client
         )
 
-        # Qwen 大模型评估器
         self._qwen_evaluator = QwenEvaluator(
             model_path=model_path, eval_gpu=os.environ.get("_EVAL_GPU", "1")
         )
 
-        # 流程与评估状态
         self._completed_flows: List[Dict[str, Any]] = []
         self._segment_reports: List[Dict[str, Any]] = []
         self._lock = threading.Lock()
 
-        # 异步评估线程池（单流程单线程线性流水线执行：等待模块 ➔ 提取 ➔ 评估 ➔ 存盘）
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self._eval_futures: Dict[Any, concurrent.futures.Future] = {}
         self._eval_lock = threading.Lock()
 
-        # 评估结果保存子目录
         self._qwen_dir = os.path.join(result_dir, "qwen")
         os.makedirs(self._qwen_dir, exist_ok=True)
 
-        # 订阅流程生命周期事件
         self._event_bus.subscribe(
             EventTopic.FLOW_STARTED, self._on_flow_started
         )
@@ -220,8 +213,6 @@ class FlowEvaluationManager:
         start_sec = float(flow.get("flow_start_sec", 0.0))
         end_sec = float(flow.get("flow_end_sec", start_sec))
 
-        # 步骤 1：非阻塞等待各算法模块（语音/跟踪/行为/注视）推理进度均到达 end_sec
-        # 步骤 1+2：等待各模块推理到 end_sec 后提取 keymoment(extract 内部 wait=True 处理)
         logger.info(
             f"[flow_id={flow_id}] 检查并等待各算法模块推理进度到达 {end_sec:.2f}s..."
         )
@@ -252,17 +243,14 @@ class FlowEvaluationManager:
         if flow_type == "self_ticket":
             flow_data["device_code"] = flow.get("device_code", "")
 
-        # 步骤 3：保存提取出的结构化数据
         self._data_extractor.save_extracted_data(flow_data)
 
-        # 步骤 4：统计当前同类型流程总数
         flow_counts = self._get_flow_counts_by_type()
         total_flows = flow_counts.get(flow_type, 0)
         logger.info(
             f"[flow_id={flow_id}] 数据提取完毕，开始 Qwen 大模型推理（总数={total_flows}）..."
         )
 
-        # 步骤 5：大模型流式推理（时钟感知直推）
         eval_local_sec = end_sec or start_sec
         has_playback_waited = False
 
@@ -333,14 +321,12 @@ class FlowEvaluationManager:
                 "prompt": "",
             }
 
-        # 步骤 6：保存单独 flow 的 LLM 评估结果
         self._save_flow_llm_response(flow_id, report, flow_data)
 
         with self._lock:
             self._segment_reports.append(report)
         self._save_segment_reports()
 
-        # 步骤 7：推送最终完成报告
         wait_playback_reached()
         if self._direct_fn:
             self._direct_fn(

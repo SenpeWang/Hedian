@@ -1,6 +1,3 @@
-// 通知数据(状态量+事件流双语义):
-// 状态量(人数/凝视): 后端 globalSec 对齐后实时推送, 前端收到即实时显示(推理侧视角, 不被播放时刻卡住)
-// 事件流(流程开始/结束): 与画面严格同步(sec ≤ 播放时刻, 播放侧视角)
 import { ref, computed, type Ref } from 'vue'
 import type {
   BehaviorEvent,
@@ -14,7 +11,6 @@ import { createLogger } from '../media/logger'
 
 const log = createLogger('notify')
 
-// 行为检测事件 → [颜色, 中文名]: 与流程事件同属事件流(按播放时刻对齐)
 const behaviorTypeMap: Record<string, [string, string]> = {
   HAND_RAISED: ['#ffaa00', '举手'],
   FINGER_SCREEN: ['#00d4ff', '手指指向屏幕'],
@@ -37,7 +33,6 @@ const flowTypeMap: Record<FlowType, [string, string]> = {
  *   三个消息入口与 `reset`
  */
 export function useNotify(_currentPlaybackSec: Ref<number>) {
-  // 状态量: 实时显示后端对齐推送的最新值(常量内存, 无需时序池/驱逐)
   const people = ref<PeopleState>({ count: '--', alert: '就绪', alertColor: '#8899aa' })
   const gaze = ref<GazeState>({ hasHeads: false, headsCount: 0, anyInRoi: false, awayDuration: 0 })
   const rawFlowEvents = ref<FlowEvent[]>([])
@@ -101,13 +96,7 @@ export function useNotify(_currentPlaybackSec: Ref<number>) {
       isStart,
       flowId: Number(dt.flow_id || 0)
     }
-    // 有序插入，而不是无脑 push。
-    // 原因：App.vue 是「先把整批 flow_start 全部塞进列表，再塞 flow_end」，
-    // 批次内的真实先后被丢掉；于是同一秒里"开始"会排到"结束"之前，
-    // 看起来像 0 秒流程 / 两个流程并存。
-    // 排序键：sec 升序 → flow_id 升序 → 同一 flow 内"开始"在"结束"之前。
-    //   · 被新的普通沟通顶掉：同一秒「旧流程结束(小 flow_id)」→「新流程开始(大 flow_id)」
-    //   · 同句应答：同一秒、同一个 flow_id 的「开始」→「结束」
+
     const keyOf = (e: FlowEvent): [number, number, number] => [
       e.sec,
       e.flowId ?? 0,
@@ -124,7 +113,6 @@ export function useNotify(_currentPlaybackSec: Ref<number>) {
     else rawFlowEvents.value.splice(idx, 0, item)
   }
 
-  // 行为检测事件: 去重 + 按时刻有序插入(同流程事件)
   function addBehavior(d: unknown): void {
     const src = d as { localSec?: number; tag?: string }
     const sec = Number(src.localSec ?? 0)
@@ -139,17 +127,14 @@ export function useNotify(_currentPlaybackSec: Ref<number>) {
     else rawBehaviorEvents.value.splice(idx, 0, item)
   }
 
-  // 事件流: 严格同步, 与画面同一时刻(无提前量)
   const flowEvents = computed(() =>
     rawFlowEvents.value.filter((e) => e.sec <= _currentPlaybackSec.value)
   )
 
-  // 行为事件: 与流程事件同一过滤语义(sec ≤ 播放时刻), 保证与画面对齐
   const behaviorEvents = computed(() =>
     rawBehaviorEvents.value.filter((e) => e.sec <= _currentPlaybackSec.value)
   )
 
-  // 通知栏统一事件流: 流程事件 + 行为检测事件, 合并后按时刻排序
   const notifyEvents = computed<NotifyEvent[]>(() =>
     [
       ...flowEvents.value.map((e) => ({

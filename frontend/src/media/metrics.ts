@@ -1,19 +1,17 @@
-// 运行时指标: 计数器 + 最新值快照, 每次快照刷新到 window.__playbackMetrics(devtools 排查, 不外发)
 export interface PlaybackMetrics {
-  // 累计计数器
-  appendFail: number // appendBuffer 非 Quota 异常次数
-  quotaErrors: number // QuotaExceededError 次数(自愈环触发)
-  droppedSegments: number // 丢段数(队满/重试超限; 正常应为 0)
-  reportCopiesReleased: number // 报告全文副本释放数
-  reconnects: number // WS 重连次数
-  seekCount: number // 伺服层 seek 次数(自愈/硬同步; 稳态应趋于 0 增长)
-  seekFailCount: number // seek 失败次数(应恒 0)
-  // 最新值快照(每次 flush 刷新)
-  clock: number // 主时钟(源视频秒)
-  rate: number // 当前播放速率
-  slaveDrift: number // pop 相对主时钟偏差(秒, 正=超前; 收敛后应 <0.04 一帧)
-  bufferLevel: { front: number; pop: number } // 各路水位(bufferEnd - clock)
-  queueDepth: { front: number; pop: number } // 各路 append 队列深度
+  appendFail: number
+  quotaErrors: number
+  droppedSegments: number
+  reportCopiesReleased: number
+  reconnects: number
+  seekCount: number
+  seekFailCount: number
+
+  clock: number
+  rate: number
+  slaveDrift: number
+  bufferLevel: { front: number; pop: number }
+  queueDepth: { front: number; pop: number }
 }
 
 declare global {
@@ -66,9 +64,7 @@ class MetricsStore {
         bufferLevel: { ...this.data.bufferLevel },
         queueDepth: { ...this.data.queueDepth }
       }
-    } catch {
-      /* SSR/隐私模式忽略 */
-    }
+    } catch {}
   }
 
   reset(): void {

@@ -46,7 +46,6 @@ _EVENT_TOPIC_MAP: Dict[str, EventTopic] = {
     "FINGER_FILE": EventTopic.BEHAVIOR_FINGER_FILE,
 }
 
-# 默认模型路径（相对项目根, 可被 config.behavior.detection 覆盖）
 _DEFAULT_WEIGHTS = "models/behavior/detect_4class.pt"
 _DEFAULT_POSE_MODEL = "models/behavior/pose.pt"
 _DEFAULT_UNION_WEIGHTS = "models/behavior/detect_3class_union.pt"
@@ -307,7 +306,6 @@ class BehaviorModule(BaseModule):
             event["role"] = role
         with self._events_lock:
             self._events.append(event)
-        # 实时落盘(不等到 save_results), 保证评估提取时文件有全部事件
         if self._result_storage and self._run_id:
             try:
                 self._result_storage.add_event(self._run_id, event)
@@ -500,7 +498,6 @@ class BehaviorModule(BaseModule):
                 f"({total_frames}帧, {fps:.1f}fps, 跳帧 {self._frame_step})"
             )
 
-            # 视觉流编码器:pop 视角(无音频) -> fMP4 推 Redis Stream
             self._vis_encoder = VisEncoder(
                 view="pop",
                 video_path=video_path,
@@ -541,21 +538,17 @@ class BehaviorModule(BaseModule):
                             },
                         )
 
-                # 机箱多边形按首帧尺寸缩放一次，推理与绘制共用
                 if not self._screen_polygons:
                     frame_height, frame_width = frame.shape[:2]
                     self._screen_polygons = scale_screen_polygons(
                         frame_width, frame_height
                     )
 
-                # 跳帧：非关键帧复用上次检测结果，保持事件连续性
                 if frame_count % self._frame_step == 1 or cached_hands is None:
                     cached_hands = self._detect_hands(frame)
 
-                # 角色判别需在干净帧上跑：标注会遮挡人体关键点，降低姿态检出率
                 role_frame = frame.copy()
 
-                # ROI 底层 -> 检测框 -> 手部骨架，均为原地绘制
                 draw_roi_overlay(frame, self._screen_polygons)
                 draw_class_boxes(frame, cached_hands["detections"])
                 draw_hand_landmarks(
@@ -582,7 +575,6 @@ class BehaviorModule(BaseModule):
                     role_frame,
                 )
 
-                # 带标注帧喂入视觉流编码器 -> fMP4 -> 前端 MSE
                 if self._vis_encoder is not None:
                     try:
                         self._vis_encoder.feed_frame(frame)
