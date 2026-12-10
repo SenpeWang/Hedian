@@ -15,11 +15,7 @@ from modules.behavior.behavior_utils import (
     bbox_polygon_overlap_ratio,
     bbox_to_polygon_distance,
 )
-from modules.behavior.behavior_vis import (
-    draw_roi_overlay,
-    draw_trigger,
-    screen_polygons_as_tuples,
-)
+from modules.behavior.behavior_vis import draw_trigger
 
 logger = logging.getLogger("module.behavior.screen_detector")
 
@@ -53,15 +49,6 @@ class FingerScreenDetector(BaseDetector):
         self.debounce_frames: int = debounce_frames
         self._active: bool = False
         self._idle_frames: int = 0
-
-    @staticmethod
-    def draw_roi(frame: np.ndarray) -> None:
-        """在视频帧上绘制屏幕/机箱兴趣区域 (ROI) 多边形覆盖层.
-
-        Args:
-            frame: 原始视频帧 (BGR 格式).
-        """
-        draw_roi_overlay(frame, screen_polygons_as_tuples())
 
     def reset(self) -> None:
         """重置上升沿与冷却状态（新一轮推理解绑旧状态）."""

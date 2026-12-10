@@ -8,37 +8,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional
+
+from core.geometry import Point, Polygon, point_in_polygon
 
 logger = logging.getLogger("module.identity.station")
-
-Point = Tuple[float, float]
-Polygon = Sequence[Point]
-
-
-def point_in_polygon(point: Point, polygon: Polygon) -> bool:
-    """射线法判断点是否在多边形内（含边界近似）.
-
-    Args:
-        point: 待判定点 (x, y)，像素坐标.
-        polygon: 多边形顶点序列 (x, y)，首尾不必闭合.
-
-    Returns:
-        点在多边形内返回 True.
-    """
-    if not polygon or len(polygon) < 3:
-        return False
-    x, y = point
-    inside = False
-    n = len(polygon)
-    for i in range(n):
-        x1, y1 = polygon[i]
-        x2, y2 = polygon[(i + 1) % n]
-        if (y1 > y) != (y2 > y):
-            x_cross = (x2 - x1) * (y - y1) / (y2 - y1) + x1
-            if x < x_cross:
-                inside = not inside
-    return inside
 
 
 class StationMonitor:
@@ -66,11 +40,6 @@ class StationMonitor:
             identity: {"absent_since": None, "away_start": None}
             for identity in self._polygons
         }
-
-    @property
-    def identities(self) -> List[str]:
-        """已配置工位多边形的身份列表."""
-        return list(self._polygons)
 
     def is_on_station(self, identity: str, center: Optional[Point]) -> bool:
         """判断某身份当前是否在其工位多边形内.

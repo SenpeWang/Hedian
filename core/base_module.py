@@ -173,15 +173,6 @@ class BaseModule(ABC):
         self._running = False
         self.logger.info(f"模块 {self.module_name} 停止")
 
-    @property
-    def is_running(self) -> bool:
-        """模块是否正在运行.
-
-        Returns:
-            运行中返回 True.
-        """
-        return self._running
-
     def update_progress(
         self, current: float, total: Optional[float] = None
     ) -> None:

@@ -13,6 +13,20 @@ from core.path_manager import PathConfig
 logger = logging.getLogger("core.storage")
 
 
+def write_json_atomic(output_path: str, data: Any, indent: int = 2) -> None:
+    """以先写临时文件再替换的方式原子写入 JSON 文件.
+
+    Args:
+        output_path: 目标 JSON 文件路径.
+        data: 待序列化的 JSON 数据.
+        indent: JSON 缩进空格数.
+    """
+    temp_path = f"{output_path}.tmp"
+    with open(temp_path, "w", encoding="utf-8") as file_obj:
+        json.dump(data, file_obj, ensure_ascii=False, indent=indent)
+    os.replace(temp_path, str(output_path))
+
+
 class BaseStorage:
     """结果存储抽象基类, 封装通用的原子性 JSON 保存逻辑."""
 
@@ -57,10 +71,7 @@ class BaseStorage:
                 )
             )
         try:
-            temp_path = str(output_path) + ".tmp"
-            with open(temp_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=indent)
-            os.replace(temp_path, str(output_path))
+            write_json_atomic(str(output_path), data, indent=indent)
             logger.info(f"保存数据到 {output_path}")
             return True
         except Exception as e:

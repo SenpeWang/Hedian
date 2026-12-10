@@ -4,7 +4,6 @@
   1. 机箱多边形坐标定义（供推理与可视化共用，相对 camPOP 1920x1080）
   2. 可视化绘制函数：
      - draw_roi_overlay：机箱 ROI 半透明填充 + 边框 + 质心标签
-     - draw_detection_boxes：检测到的目标框（pointing_hand 紫框 / file 黄框）
      - draw_trigger：事件触发框（红色粗框 + 触发标签）
 
 检测器（screen_detector / file_detector）调用本模块绘制函数，不自行写 cv2 绘制代码。
@@ -116,35 +115,6 @@ def draw_roi_overlay(
 
     cv2.addWeighted(overlay, alpha, image, 1 - alpha, 0, image)
     return image
-
-
-def draw_detection_boxes(
-    frame: np.ndarray,
-    hands: Optional[List[Any]] = None,
-    files: Optional[List[Any]] = None,
-) -> None:
-    """绘制检测到的目标框：pointing_hand 紫框 / file 黄框.
-
-    Args:
-        frame: 视频帧，原地绘制.
-        hands: pointing_hand 检测框列表.
-        files: file 检测框列表.
-    """
-    for bbox in files or []:
-        x1, y1, x2, y2 = map(int, bbox)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 255, 0), 2)
-        cv2.putText(
-            frame,
-            "file",
-            (x1, y1 - 6),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (255, 255, 0),
-            1,
-        )
-    for bbox in hands or []:
-        x1, y1, x2, y2 = map(int, bbox)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 255), 2)
 
 
 def draw_trigger(

@@ -129,17 +129,6 @@ class InferenceStream:
         except Exception as e:
             logger.error(f"更新模块快照失败 {module_name}: {e}")
 
-    def remove_module(self, module_name: str) -> None:
-        """从进度追踪中移除模块.
-
-        Args:
-            module_name: 模块名, 作为进度 Hash 的字段名.
-        """
-        try:
-            self._redis.hdel(self._progress_key, module_name)
-        except Exception as e:
-            logger.error(f"移除模块失败 {module_name}: {e}")
-
     def _get_module_snapshots(self) -> Dict[str, Dict[str, Any]]:
         """获取所有模块的最新快照.
 
@@ -161,6 +150,23 @@ class InferenceStream:
             logger.error(f"获取上下文快照失败: {e}")
             return {}
 
+    def _append_event(self, event: Dict[str, Any], local_sec: Any) -> None:
+        """递增序号并向 Redis Stream 追加一条事件记录.
+
+        Args:
+            event: 完整事件字典.
+            local_sec: 事件本地时间(秒).
+        """
+        self._event_counter += 1
+        self._redis.xadd(
+            self._event_stream_key,
+            {
+                "local_sec": str(local_sec),
+                "counter": str(self._event_counter),
+                "payload": json.dumps(event, ensure_ascii=False),
+            },
+        )
+
     def push_display(self, event_type: str, data: Dict[str, Any]) -> None:
         """向 Redis 推送模块推理事件.
 
@@ -181,16 +187,7 @@ class InferenceStream:
             if event_type in self._immediate_types:
                 if "localSec" in event:
                     event["context"] = self._get_module_snapshots()
-                self._event_counter += 1
-                local_sec = event.get("localSec", 0)
-                self._redis.xadd(
-                    self._event_stream_key,
-                    {
-                        "local_sec": str(local_sec),
-                        "counter": str(self._event_counter),
-                        "payload": json.dumps(event, ensure_ascii=False),
-                    },
-                )
+                self._append_event(event, event.get("localSec", 0))
                 return
 
             if "localSec" not in event:
@@ -200,36 +197,9 @@ class InferenceStream:
                 return
 
             self._source_last_sec[event_type] = float(event["localSec"])
-
-            self._event_counter += 1
-            local_sec = event["localSec"]
-            self._redis.xadd(
-                self._event_stream_key,
-                {
-                    "local_sec": str(local_sec),
-                    "counter": str(self._event_counter),
-                    "payload": json.dumps(event, ensure_ascii=False),
-                },
-            )
+            self._append_event(event, event["localSec"])
         except Exception as e:
             logger.error(f"推送推理事件失败: {event_type}, {e}")
-
-    def mark_source_done(self, source: str, final_sec: float) -> None:
-        """标记单个 source 推理结束(写入最终 local_sec).
-
-        Args:
-            source: 细粒度 source 名.
-            final_sec: 该 source 的最终 local_sec.
-        """
-        try:
-            self._redis.hset(
-                self._source_done_key, _progress_field(source), str(final_sec)
-            )
-            logger.info(
-                f"source '{source}' 推理结束，final local_sec={final_sec:.2f}"
-            )
-        except Exception as e:
-            logger.error(f"标记 source 结束失败 {source}: {e}")
 
     def mark_sources_done(self, source_final_map: Dict[str, float]) -> None:
         """批量标记多个 source 推理结束.

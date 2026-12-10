@@ -256,37 +256,6 @@ class InferenceSync:
         """强制刷新 Stream 中所有剩余事件到前端(done 信号推送前调用, 确保评估结果不丢)."""
         self._flush_remaining_events()
 
-    def get_stats(self) -> Dict[str, Any]:
-        """获取统计状态.
-
-        Returns:
-            统计字典; 读取失败时返回空字典.
-        """
-        try:
-            all_progress = self._redis.hgetall(self._progress_key)
-            all_snapshots = self._redis.hgetall(self._snapshot_key)
-            done_sources = self._get_done_sources()
-            stream_len = self._redis.xlen(self._event_stream_key)
-            return {
-                "stream_size": stream_len,
-                "global_sec": self._compute_global_sec(),
-                "source_times": {
-                    field: float(value)
-                    for field, value in all_progress.items()
-                },
-                "done_sources": list(done_sources),
-                "all_done": self._all_sources_done(),
-                "module_snapshots": {
-                    module_name: json.loads(raw)
-                    for module_name, raw in all_snapshots.items()
-                },
-                "running": self._running,
-                "fps": self.fps,
-            }
-        except Exception as e:
-            logger.error(f"获取同步器状态失败: {e}")
-            return {}
-
     def _get_done_sources(self) -> Set[str]:
         """读取已上报结束信号的 source 集合.
 

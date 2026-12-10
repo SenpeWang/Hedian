@@ -9,14 +9,30 @@
 所有模块继承 BaseModule，实现统一接口。
 """
 
-from modules.voice.voice_module import VoiceModule
-from modules.tracker.tracker_module import TrackerModule
-from modules.behavior.behavior_module import BehaviorModule
-from modules.identity.identity_module import IdentityModule
+from importlib import import_module
+from typing import Any, Dict, List, Tuple
 
-__all__ = [
-    "VoiceModule",
-    "TrackerModule",
-    "BehaviorModule",
-    "IdentityModule",
-]
+_EXPORTS: Dict[str, Tuple[str, str]] = {
+    "VoiceModule": ("modules.voice.voice_module", "VoiceModule"),
+    "TrackerModule": ("modules.tracker.tracker_module", "TrackerModule"),
+    "BehaviorModule": ("modules.behavior.behavior_module", "BehaviorModule"),
+    "IdentityModule": ("modules.identity.identity_module", "IdentityModule"),
+}
+
+__all__ = list(_EXPORTS.keys())
+
+
+def __getattr__(name: str) -> Any:
+    """按需延迟导入业务模块入口类."""
+    target = _EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> List[str]:
+    """返回包含延迟导出符号在内的模块属性列表."""
+    return sorted(list(globals().keys()) + __all__)

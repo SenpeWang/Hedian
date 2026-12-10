@@ -17,36 +17,9 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from core.geometry import point_in_polygon
+
 logger = logging.getLogger("module.behavior.utils")
-
-
-def point_in_polygon(point: Tuple[float, float], polygon: np.ndarray) -> bool:
-    """射线法判断点是否在多边形内.
-
-    Args:
-        point: 待判断的点坐标 (x, y).
-        polygon: 多边形顶点数组，形状 (n, 2).
-
-    Returns:
-        点位于多边形内返回 True，否则返回 False.
-    """
-    point_x, point_y = point
-    vertex_count = len(polygon)
-    inside = False
-    previous_index = vertex_count - 1
-    for current_index in range(vertex_count):
-        current_x, current_y = polygon[current_index]
-        previous_x, previous_y = polygon[previous_index]
-        if ((current_y > point_y) != (previous_y > point_y)) and (
-            point_x
-            < (previous_x - current_x)
-            * (point_y - current_y)
-            / (previous_y - current_y + 1e-9)
-            + current_x
-        ):
-            inside = not inside
-        previous_index = current_index
-    return inside
 
 
 def point_to_segment_distance(

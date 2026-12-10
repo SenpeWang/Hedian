@@ -232,6 +232,12 @@ def run_voice_process(config_dict, paths_dict, video_path, run_id) -> None:
     )
 
 
+def _clear_ld_library_path() -> None:
+    """清理 LD_LIBRARY_PATH, 避免 nvidia pip 运行时库被 PyTorch 误链接."""
+    if "LD_LIBRARY_PATH" in os.environ:
+        del os.environ["LD_LIBRARY_PATH"]
+
+
 def run_tracker_process(
     config_dict, paths_dict, video_path, run_id
 ) -> None:
@@ -243,12 +249,6 @@ def run_tracker_process(
         video_path: 待推理视频路径.
         run_id: 本轮运行标识.
     """
-
-    def _env_setup() -> None:
-        """清理 LD_LIBRARY_PATH, 避免 nvidia pip 运行时库被 PyTorch 误链接."""
-        if "LD_LIBRARY_PATH" in os.environ:
-            del os.environ["LD_LIBRARY_PATH"]
-
     from modules.tracker import TrackerModule
 
     _run_module_process(
@@ -258,7 +258,7 @@ def run_tracker_process(
         paths_dict,
         video_path,
         run_id,
-        env_setup=_env_setup,
+        env_setup=_clear_ld_library_path,
     )
 
 
@@ -287,12 +287,6 @@ def run_identity_process(config_dict, paths_dict, video_path, run_id) -> None:
         video_path: 待推理视频路径（前置视角）.
         run_id: 本轮运行标识.
     """
-
-    def _env_setup() -> None:
-        """清理 LD_LIBRARY_PATH."""
-        if "LD_LIBRARY_PATH" in os.environ:
-            del os.environ["LD_LIBRARY_PATH"]
-
     from modules.identity import IdentityModule
 
     _run_module_process(
@@ -302,7 +296,7 @@ def run_identity_process(config_dict, paths_dict, video_path, run_id) -> None:
         paths_dict,
         video_path,
         run_id,
-        env_setup=_env_setup,
+        env_setup=_clear_ld_library_path,
     )
 
 
