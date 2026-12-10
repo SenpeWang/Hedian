@@ -1,14 +1,3 @@
-# 代码规范与构建门禁 —— 与 commitlint.yml 分工:
-#   commitlint.yml 管提交信息, 本文件管代码质量。
-#
-# 触发时机: Pull Request 指向 main 与 push 到 main
-# 检查内容:
-#   - python:  语法编译检查 + ruff(PEP8 / pyflakes)
-#   - frontend: ESLint + TypeScript 类型检查 + vite 构建
-#
-# 注意: requirements.txt 的重依赖(torch/CUDA 等, 数 GB 级)不在 CI 安装,
-# 因此本门禁只做静态检查, 不执行运行时与测试; 接入测试属于后续演进。
-# 生效前提: 仓库分支保护中为本 job 勾选「Require status checks」。
 name: 代码规范检查
 
 on:
@@ -20,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# 同一 PR 有新推送时取消进行中的旧检查, 节省额度
 concurrency:
   group: lint-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -42,7 +30,10 @@ jobs:
         run: pip install ruff
 
       - name: 语法检查(compileall)
-        run: python -m compileall -q main.py core modules evaluation rules web
+        run: python -m compileall -q main.py core modules evaluation rules web tools
+
+      - name: 禁止注释检查
+        run: python tools/check_no_comments.py
 
       - name: 代码规范检查(ruff)
         run: ruff check .
