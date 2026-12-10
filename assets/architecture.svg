@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 570" width="1200" height="570" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+  <defs>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#7c3aed" />
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#0d9488" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="570" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+
+  <text x="32" y="38" font-size="20" font-weight="700" fill="#0f172a">系统分层架构与进程 / GPU 拓扑</text>
+  <text x="32" y="60" font-size="12.5" fill="#475569">感知子进程通过 EventBus 与全局对齐时钟解耦；规程状态机驻留 Web 主进程；Qwen3-8B 在独立 GPU 子进程执行评估后经 direct_fn 直推前端</text>
+
+  <g font-size="12" font-weight="700" text-anchor="middle">
+    <rect x="24" y="78" width="168" height="26" rx="6" fill="#dbeafe" />
+    <text x="108" y="95" fill="#1e40af">1. 输入数据源</text>
+
+    <rect x="220" y="78" width="250" height="26" rx="6" fill="#ffedd5" />
+    <text x="345" y="95" fill="#9a3412">2. 多模态感知层（modules/）</text>
+
+    <rect x="498" y="78" width="182" height="26" rx="6" fill="#dcfce7" />
+    <text x="589" y="95" fill="#166534">3. 核心调度层（core/）</text>
+
+    <rect x="708" y="78" width="208" height="26" rx="6" fill="#fce7f3" />
+    <text x="812" y="95" fill="#9d174d">4. 规程与大模型评估层</text>
+
+    <rect x="990" y="78" width="186" height="26" rx="6" fill="#cffafe" />
+    <text x="1083" y="95" fill="#155e75">5. 服务与前端展现</text>
+  </g>
+
+  <g>
+    <rect x="24" y="118" width="168" height="104" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" />
+    <text x="36" y="143" font-size="13.5" font-weight="700" fill="#1e3a8a">camFRONT.mpg</text>
+    <text x="36" y="164" font-size="11.5" fill="#334155">正面全局视角视频</text>
+    <text x="36" y="182" font-size="11.5" fill="#334155">+ 音轨（ffmpeg 直抽）</text>
+    <rect x="36" y="192" width="110" height="20" rx="4" fill="#dbeafe" />
+    <text x="44" y="206" font-size="10.5" font-weight="600" fill="#1d4ed8">front 主时钟源</text>
+
+    <rect x="24" y="246" width="168" height="96" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" />
+    <text x="36" y="272" font-size="13.5" font-weight="700" fill="#1e3a8a">camPOP.mpg</text>
+    <text x="36" y="294" font-size="11.5" fill="#334155">操作盘近景视角</text>
+    <text x="36" y="314" font-size="11.5" fill="#334155">指屏 / 指文件识别源</text>
+
+    <rect x="24" y="366" width="168" height="122" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5" />
+    <text x="36" y="392" font-size="13.5" font-weight="700" fill="#1e3a8a">标定与场景配置</text>
+    <text x="36" y="415" font-size="11.5" fill="#334155">workstations.json</text>
+    <text x="36" y="435" font-size="11.5" fill="#334155">ROI / ROI_room&#123;id&#125;.json</text>
+    <text x="36" y="455" font-size="11.5" fill="#334155">config.yaml（唯一源）</text>
+  </g>
+
+  <g>
+    <rect x="220" y="118" width="250" height="162" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5" />
+    <text x="234" y="142" font-size="13.5" font-weight="700" fill="#7c2d12">Tracker 子进程</text>
+    <rect x="404" y="126" width="54" height="20" rx="4" fill="#fed7aa" />
+    <text x="431" y="140" font-size="10.5" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 0</text>
+    <text x="234" y="162" font-size="11.5" fill="#475569">YOLO11 检测 · YOLO26s 姿态 · OC-SORT</text>
+
+    <rect x="234" y="174" width="222" height="28" rx="6" fill="#ffedd5" stroke="#fdba74" stroke-width="1" />
+    <text x="244" y="192" font-size="11" font-weight="600" fill="#9a3412">内嵌 Gaze：头部 · 视线 · ROI 关注</text>
+
+    <rect x="234" y="208" width="222" height="28" rx="6" fill="#ffedd5" stroke="#fdba74" stroke-width="1" />
+    <text x="244" y="226" font-size="11.5" font-weight="600" fill="#9a3412">内嵌 HandRaiser：正面举手检测</text>
+
+    <rect x="234" y="242" width="222" height="28" rx="6" fill="#ffedd5" stroke="#fdba74" stroke-width="1" />
+    <text x="244" y="260" font-size="11.5" font-weight="600" fill="#9a3412">内嵌 Identity：人脸锁定 · 工位离岗</text>
+
+    <rect x="220" y="294" width="250" height="92" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5" />
+    <text x="234" y="318" font-size="13.5" font-weight="700" fill="#7c2d12">Behavior 子进程</text>
+    <rect x="404" y="302" width="54" height="20" rx="4" fill="#fed7aa" />
+    <text x="431" y="316" font-size="10.5" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 1</text>
+    <text x="234" y="340" font-size="11.5" fill="#334155">YOLO 四分类 + MediaPipe 21 关键点</text>
+    <text x="234" y="360" font-size="11.5" fill="#334155">手指屏幕 / 指向文件 / 手部角色判别</text>
+
+    <rect x="220" y="400" width="250" height="88" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5" />
+    <text x="234" y="424" font-size="13.5" font-weight="700" fill="#7c2d12">Voice 子进程</text>
+    <rect x="404" y="408" width="54" height="20" rx="4" fill="#fed7aa" />
+    <text x="431" y="422" font-size="10.5" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 1</text>
+    <text x="234" y="446" font-size="11.5" fill="#334155">ffmpeg PCM 增量流 · 在线 VAD 切片</text>
+    <text x="234" y="466" font-size="11.5" fill="#334155">Qwen3-ASR 逐段解码 + 保护词成句</text>
+  </g>
+
+  <g>
+    <rect x="498" y="118" width="182" height="108" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
+    <text x="510" y="144" font-size="13.5" font-weight="700" fill="#14532d">EventBus 事件总线</text>
+    <text x="510" y="166" font-size="11.5" fill="#334155">Redis Stream + Hash</text>
+    <text x="510" y="186" font-size="11.5" fill="#334155">module:events:* 事件通道</text>
+    <text x="510" y="206" font-size="11.5" fill="#334155">解耦生产方与消费方</text>
+
+    <rect x="498" y="244" width="182" height="108" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
+    <text x="510" y="270" font-size="13.5" font-weight="700" fill="#14532d">InferenceSync 对齐器</text>
+    <text x="510" y="292" font-size="11.5" fill="#334155">维护 global_sec 全局时钟</text>
+    <text x="510" y="312" font-size="11.5" fill="#334155">取未结束源最小进度</text>
+    <text x="510" y="332" font-size="11.5" fill="#334155">自动剔除停用模块</text>
+
+    <rect x="498" y="370" width="182" height="118" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
+    <text x="510" y="396" font-size="13.5" font-weight="700" fill="#14532d">VisEncoder 编码器</text>
+    <text x="510" y="418" font-size="11.5" fill="#334155">标注帧 ffmpeg 封装 fMP4</text>
+    <text x="510" y="438" font-size="11.5" fill="#334155">inference:vis_stream:*</text>
+    <text x="510" y="458" font-size="11.5" fill="#334155">输出 front / pop 媒体分片</text>
+  </g>
+
+  <g>
+    <rect x="708" y="118" width="208" height="174" rx="10" fill="#fdf2f8" stroke="#db2777" stroke-width="1.5" />
+    <text x="720" y="143" font-size="13.5" font-weight="700" fill="#831843">规程引擎（rules/）</text>
+    <rect x="836" y="127" width="68" height="20" rx="4" fill="#fbcfe8" />
+    <text x="870" y="141" font-size="10.5" font-weight="700" text-anchor="middle" fill="#9d174d">Web 主进程</text>
+    <text x="720" y="166" font-size="11.5" fill="#334155">RuleRegistry 自动发现五类规则</text>
+    <text x="720" y="186" font-size="11.5" fill="#334155">监护制 · 自唱票 · 信息通报</text>
+    <text x="720" y="205" font-size="11.5" fill="#334155">普通沟通 · 人员状态违规监控</text>
+    <rect x="720" y="216" width="184" height="64" rx="6" fill="#fce7f3" />
+    <text x="730" y="235" font-size="11" font-weight="600" fill="#9d174d">FlowEventRecorder</text>
+    <text x="730" y="253" font-size="11" fill="#475569">合并流程起止并落盘</text>
+    <text x="730" y="270" font-size="11" fill="#475569">rules/flow_events.json</text>
+
+    <rect x="708" y="336" width="208" height="152" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5" />
+    <text x="720" y="361" font-size="13.5" font-weight="700" fill="#4c1d95">合规评估（evaluation/）</text>
+    <rect x="720" y="371" width="144" height="20" rx="4" fill="#ddd6fe" />
+    <text x="792" y="385" font-size="10.5" font-weight="700" text-anchor="middle" fill="#5b21b6">独立 GPU 1 子进程 ~16GB</text>
+    <text x="720" y="409" font-size="11.5" fill="#334155">提取流程完整多模态证据链</text>
+    <text x="720" y="428" font-size="11.5" fill="#334155">Qwen3-8B 流式输出评分与评语</text>
+    <text x="720" y="447" font-size="11.5" fill="#334155">子进程退出即释放全部显存</text>
+    <text x="720" y="471" font-size="11" font-weight="600" fill="#6d28d9">不经 VisEncoder，直推前端 WS</text>
+  </g>
+
+  <g>
+    <rect x="990" y="118" width="186" height="172" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5" />
+    <text x="1002" y="144" font-size="13.5" font-weight="700" fill="#164e63">FastAPI Web（web/）</text>
+    <text x="1002" y="167" font-size="11" fill="#334155">HTTP：/start /stop /reset</text>
+    <text x="1002" y="187" font-size="11.5" fill="#334155">Range 206 视频流与配置接口</text>
+    <text x="1002" y="207" font-size="11.5" fill="#334155">VisStreamForwarder 转发</text>
+    <rect x="1002" y="220" width="162" height="54" rx="6" fill="#cffafe" />
+    <text x="1012" y="239" font-size="11.5" font-weight="700" fill="#0e7490">WS /ws/data</text>
+    <text x="1012" y="257" font-size="11" fill="#334155">二进制 fMP4 + JSON + 快照</text>
+
+    <rect x="990" y="316" width="186" height="172" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+    <text x="1002" y="342" font-size="13.5" font-weight="700" fill="#78350f">Vue 3 前端（frontend/）</text>
+    <text x="1002" y="366" font-size="11.5" fill="#334155">MSE 双路视频（front 主控）</text>
+    <text x="1002" y="386" font-size="11.5" fill="#334155">实时字幕（关键词标红）</text>
+    <text x="1002" y="406" font-size="11.5" fill="#334155">视线关注度热力图与状态量</text>
+    <text x="1002" y="426" font-size="11.5" fill="#334155">流程告警（同秒稳定排序）</text>
+    <text x="1002" y="446" font-size="11.5" fill="#334155">打字机流式呈现评估报告</text>
+    <text x="1002" y="470" font-size="11" font-weight="600" fill="#b45309">上行 playback_progress</text>
+  </g>
+
+  <g fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arrowSlate)">
+    <path d="M 192 165 L 218 165" />
+    <path d="M 192 185 L 208 185 L 208 440 L 218 440" />
+    <path d="M 192 295 L 202 295 L 202 340 L 218 340" />
+    <path d="M 192 415 L 197 415 L 197 240 L 218 240" />
+
+    <path d="M 470 170 L 496 170" />
+    <path d="M 470 328 L 482 328 L 482 186 L 496 186" />
+    <path d="M 470 432 L 488 432 L 488 202 L 496 202" />
+    <path d="M 470 260 L 478 260 L 478 298 L 496 298" />
+    <path d="M 470 352 L 484 352 L 484 315 L 496 315" />
+    <path d="M 470 452 L 496 452" />
+
+    <path d="M 680 168 L 706 168" />
+    <path d="M 744 292 L 744 334" />
+
+    <path d="M 916 175 L 988 175" />
+  </g>
+
+  <g fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arrowTeal)">
+    <path d="M 680 412 L 694 412 L 694 314 L 948 314 L 948 236 L 988 236" />
+  </g>
+  <rect x="772" y="304" width="124" height="20" rx="5" fill="#ccfbf1" stroke="#5eead4" stroke-width="0.8" />
+  <text x="834" y="318" font-size="10.5" font-weight="700" text-anchor="middle" fill="#0f766e">fMP4 二进制分片</text>
+
+  <g fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrowPurple)">
+    <path d="M 916 412 L 978 412 L 978 264 L 988 264" />
+  </g>
+  <rect x="920" y="362" width="54" height="36" rx="5" fill="#ede9fe" stroke="#8b5cf6" stroke-width="0.9" />
+  <text x="947" y="377" font-size="10" font-weight="700" text-anchor="middle" fill="#5b21b6">direct_fn</text>
+  <text x="947" y="391" font-size="10" text-anchor="middle" fill="#6d28d9">直推 WS</text>
+
+  <g fill="none" stroke="#0891b2" stroke-width="1.8" marker-end="url(#arrowTeal)" marker-start="url(#arrowTeal)">
+    <path d="M 1083 292 L 1083 314" />
+  </g>
+
+  <rect x="24" y="506" width="1152" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
+  <circle cx="46" cy="528" r="5" fill="#ea580c" />
+  <text x="58" y="532.5" font-size="12" fill="#1e293b"><tspan font-weight="700">GPU 0：</tspan>Tracker + 内嵌 Gaze / HandRaiser / Identity（约 4GB）</text>
+
+  <circle cx="465" cy="528" r="5" fill="#7c3aed" />
+  <text x="477" y="532.5" font-size="12" fill="#1e293b"><tspan font-weight="700">GPU 1：</tspan>Behavior(4GB) + Voice(4GB) + Evaluation(独立子进程约 16GB)</text>
+
+  <circle cx="912" cy="528" r="5" fill="#16a34a" />
+  <text x="924" y="532.5" font-size="12" fill="#1e293b"><tspan font-weight="700">Redis：</tspan>专用实例 /start 时 flushdb 幂等</text>
+</svg>

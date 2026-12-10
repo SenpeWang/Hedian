@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 490" width="1200" height="490" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+  <defs>
+    <marker id="arrowRule" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="490" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+
+  <text x="32" y="38" font-size="20" font-weight="700" fill="#0f172a">五大规程状态机触发与闭环逻辑（rules/）</text>
+  <text x="32" y="60" font-size="12.5" fill="#475569">运行于 Web 主进程，由 RuleRegistry.discover() 自动发现注册；仅消费 EventBus 结构化事件，不做音视频解码或模型推理</text>
+
+  <g font-size="12" font-weight="700" text-anchor="middle" fill="#334155">
+    <rect x="28" y="78" width="190" height="28" rx="6" fill="#e2e8f0" />
+    <text x="123" y="96">规程状态机（name）</text>
+
+    <rect x="242" y="78" width="246" height="28" rx="6" fill="#e2e8f0" />
+    <text x="365" y="96">启动 / 触发信号</text>
+
+    <rect x="512" y="78" width="370" height="28" rx="6" fill="#e2e8f0" />
+    <text x="697" y="96">活跃期判定与多模态关联证据</text>
+
+    <rect x="906" y="78" width="266" height="28" rx="6" fill="#e2e8f0" />
+    <text x="1039" y="96">结束条件与落盘产出</text>
+  </g>
+
+  <g>
+    <rect x="28" y="118" width="190" height="58" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4" />
+    <text x="42" y="143" font-size="14" font-weight="700" fill="#1e3a8a">监护制</text>
+    <text x="42" y="162" font-size="11.5" fill="#3b82f6">supervision · 流程类</text>
+
+    <rect x="242" y="118" width="246" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2" />
+    <text x="256" y="143" font-size="12.5" font-weight="600" fill="#0f172a">语音命中「请求监护」</text>
+    <text x="256" y="162" font-size="11.5" fill="#475569">订阅 VOICE_KEY_MOMENT</text>
+
+    <rect x="512" y="118" width="370" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2" />
+    <text x="526" y="142" font-size="12" fill="#0f172a">人员靠近持续 bind_hold_sec 完成双人绑定</text>
+    <text x="526" y="162" font-size="11.5" fill="#475569">关联举手、指屏、指文件与距离 TRACKER_PROXIMITY</text>
+
+    <rect x="906" y="118" width="266" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2" />
+    <text x="920" y="142" font-size="12" font-weight="600" fill="#0f172a">远离持续 unbind_hold_sec 解绑</text>
+    <text x="920" y="162" font-size="11.5" fill="#475569">FLOW_STARTED/ENDED · RULE_KEY_MOMENT</text>
+
+    <line x1="218" y1="147" x2="240" y2="147" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="488" y1="147" x2="510" y2="147" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="882" y1="147" x2="904" y2="147" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+  </g>
+
+  <g>
+    <rect x="28" y="186" width="190" height="58" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4" />
+    <text x="42" y="211" font-size="14" font-weight="700" fill="#14532d">自唱票</text>
+    <text x="42" y="230" font-size="11.5" fill="#16a34a">self_ticket · 流程类</text>
+
+    <rect x="242" y="186" width="246" height="58" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2" />
+    <text x="256" y="211" font-size="12.5" font-weight="600" fill="#0f172a">语音命中自唱票启动关键词</text>
+    <text x="256" y="230" font-size="11.5" fill="#475569">订阅 VOICE_KEY_MOMENT</text>
+
+    <rect x="512" y="186" width="370" height="58" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2" />
+    <text x="526" y="210" font-size="12" fill="#0f172a">活跃流程内登记设备九字码与语音唱票片段</text>
+    <text x="526" y="230" font-size="11.5" fill="#475569">校验唱票语音比对与关键操作确认证据</text>
+
+    <rect x="906" y="186" width="266" height="58" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2" />
+    <text x="920" y="210" font-size="12" font-weight="600" fill="#0f172a">唱票结束或新票关闭旧票</text>
+    <text x="920" y="230" font-size="11.5" fill="#475569">FLOW_STARTED / FLOW_ENDED</text>
+
+    <line x1="218" y1="215" x2="240" y2="215" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="488" y1="215" x2="510" y2="215" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="882" y1="215" x2="904" y2="215" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+  </g>
+
+  <g>
+    <rect x="28" y="254" width="190" height="58" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.4" />
+    <text x="42" y="279" font-size="14" font-weight="700" fill="#7c2d12">信息通报</text>
+    <text x="42" y="298" font-size="11.5" fill="#ea580c">info_notice · 流程类</text>
+
+    <rect x="242" y="254" width="246" height="58" rx="8" fill="#ffffff" stroke="#fdba74" stroke-width="1.2" />
+    <text x="256" y="279" font-size="12.5" font-weight="600" fill="#0f172a">「信息通报」/「信息通告」</text>
+    <text x="256" y="298" font-size="11.5" fill="#475569">订阅语音 + 举手 + 视线关注</text>
+
+    <rect x="512" y="254" width="370" height="58" rx="8" fill="#ffffff" stroke="#fdba74" stroke-width="1.2" />
+    <text x="526" y="278" font-size="12" fill="#0f172a">自动关联 5s 内 BEHAVIOR_HAND_RAISED 举手信号</text>
+    <text x="526" y="298" font-size="11.5" fill="#475569">持续记录 GAZE_ATTENTION 全员视线关注状态</text>
+
+    <rect x="906" y="254" width="266" height="58" rx="8" fill="#ffffff" stroke="#fdba74" stroke-width="1.2" />
+    <text x="920" y="278" font-size="12" font-weight="600" fill="#0f172a">语音命中「通报完毕」关闭</text>
+    <text x="920" y="298" font-size="11.5" fill="#475569">FLOW_STARTED / FLOW_ENDED</text>
+
+    <line x1="218" y1="283" x2="240" y2="283" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="488" y1="283" x2="510" y2="283" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="882" y1="283" x2="904" y2="283" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+  </g>
+
+  <g>
+    <rect x="28" y="322" width="190" height="58" rx="8" fill="#fdf2f8" stroke="#db2777" stroke-width="1.4" />
+    <text x="42" y="347" font-size="14" font-weight="700" fill="#831843">普通沟通</text>
+    <text x="42" y="366" font-size="11.5" fill="#db2777">normal_comm · 流程类</text>
+
+    <rect x="242" y="322" width="246" height="58" rx="8" fill="#ffffff" stroke="#f9a8d4" stroke-width="1.2" />
+    <text x="256" y="347" font-size="12.5" font-weight="600" fill="#0f172a">岗位词后 3s 内命中「请讲」</text>
+    <text x="256" y="366" font-size="11.5" fill="#475569">一回路 / 二回路 / 机组长</text>
+
+    <rect x="512" y="322" width="370" height="58" rx="8" fill="#ffffff" stroke="#f9a8d4" stroke-width="1.2" />
+    <text x="526" y="346" font-size="12" fill="#0f172a">严格依赖句内词序（岗位词 → 请讲 → 收到）</text>
+    <text x="526" y="366" font-size="11.5" fill="#475569">支持同句应答与「被新沟通顶掉」抢占语义</text>
+
+    <rect x="906" y="322" width="266" height="58" rx="8" fill="#ffffff" stroke="#f9a8d4" stroke-width="1.2" />
+    <text x="920" y="346" font-size="12" font-weight="600" fill="#0f172a">「收到」/ 新沟通顶掉 / 50s 超时</text>
+    <text x="920" y="366" font-size="11.5" fill="#475569">FLOW_STARTED / FLOW_ENDED</text>
+
+    <line x1="218" y1="351" x2="240" y2="351" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="488" y1="351" x2="510" y2="351" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="882" y1="351" x2="904" y2="351" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+  </g>
+
+  <g>
+    <rect x="28" y="390" width="190" height="58" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4" />
+    <text x="42" y="415" font-size="14" font-weight="700" fill="#7f1d1d">人员状态监控</text>
+    <text x="42" y="434" font-size="11.5" fill="#dc2626">personnel_status · 违规类</text>
+
+    <rect x="242" y="390" width="246" height="58" rx="8" fill="#ffffff" stroke="#fca5a5" stroke-width="1.2" />
+    <text x="256" y="415" font-size="12.5" font-weight="600" fill="#0f172a">全时订阅视线 / 人数 / 工位</text>
+    <text x="256" y="434" font-size="11.5" fill="#475569">GAZE_ALERT · HEADCOUNT · AWAY</text>
+
+    <rect x="512" y="390" width="370" height="58" rx="8" fill="#ffffff" stroke="#fca5a5" stroke-width="1.2" />
+    <text x="526" y="414" font-size="12" fill="#0f172a">视线离盘台超 gaze_away_sec 或无人超 no_people_sec</text>
+    <text x="526" y="434" font-size="11.5" fill="#475569">支持 IDENTITY_AWAY 工位离岗防抖与事后回填</text>
+
+    <rect x="906" y="390" width="266" height="58" rx="8" fill="#ffffff" stroke="#fca5a5" stroke-width="1.2" />
+    <text x="920" y="414" font-size="12" font-weight="600" fill="#0f172a">实时推送违规告警事件</text>
+    <text x="920" y="434" font-size="11.5" fill="#475569">落盘 personnel_status_violations.json</text>
+
+    <line x1="218" y1="419" x2="240" y2="419" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="488" y1="419" x2="510" y2="419" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+    <line x1="882" y1="419" x2="904" y2="419" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowRule)" />
+  </g>
+
+  <rect x="28" y="458" width="1144" height="24" rx="6" fill="#ede9fe" />
+  <text x="44" y="474.5" font-size="11.5" font-weight="600" fill="#5b21b6">闭环联动：前 4 类流程的 FLOW_STARTED / FLOW_ENDED 由 FlowEventRecorder 统一写入 rules/flow_events.json，并在流程结束时自动触发 Qwen3-8B 多模态合规评估。</text>
+</svg>
