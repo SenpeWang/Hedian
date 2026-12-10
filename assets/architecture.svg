@@ -1,141 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 940" width="1200" height="940" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
   <defs>
-    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="arrowMain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 1 L 8 5 L 0 9 z" fill="#475569" />
     </marker>
-    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 8 5 L 0 9 z" fill="#7c3aed" />
-    </marker>
-    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="arrowBase" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1 L 8 5 L 0 9 z" fill="#0d9488" />
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="1200" height="940" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+  <rect x="0" y="0" width="1200" height="470" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 
   <text x="36" y="54" font-size="36" font-weight="700" fill="#0f172a">系统整体架构</text>
 
-  <rect x="32" y="76" width="1136" height="40" rx="8" fill="#dbeafe" />
-  <text x="52" y="103" font-size="22" font-weight="700" fill="#1e40af">1. 输入数据源</text>
+  <g text-anchor="middle">
+    <rect x="32" y="88" width="196" height="168" rx="14" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" />
+    <text x="130" y="156" font-size="26" font-weight="700" fill="#1e3a8a">双路输入</text>
+    <text x="130" y="200" font-size="20" fill="#334155">正面 + 操作盘</text>
 
-  <g>
-    <rect x="32" y="128" width="356" height="106" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6" />
-    <text x="54" y="168" font-size="25" font-weight="700" fill="#1e3a8a">正面视角 + 音轨</text>
-    <text x="54" y="208" font-size="20" fill="#334155">全局画面与现场语音</text>
+    <rect x="267" y="88" width="196" height="168" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8" />
+    <text x="365" y="156" font-size="26" font-weight="700" fill="#7c2d12">多模态感知</text>
+    <text x="365" y="200" font-size="20" fill="#334155">视觉 · 行为 · 语音</text>
 
-    <rect x="422" y="128" width="356" height="106" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6" />
-    <text x="444" y="168" font-size="25" font-weight="700" fill="#1e3a8a">操作盘视角</text>
-    <text x="444" y="208" font-size="20" fill="#334155">近景手部与盘台操作</text>
+    <rect x="502" y="88" width="196" height="168" rx="14" fill="#fdf2f8" stroke="#db2777" stroke-width="1.8" />
+    <text x="600" y="156" font-size="26" font-weight="700" fill="#831843">规程引擎</text>
+    <text x="600" y="200" font-size="20" fill="#334155">五大状态机</text>
 
-    <rect x="812" y="128" width="356" height="106" rx="12" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.6" />
-    <text x="834" y="168" font-size="25" font-weight="700" fill="#1e3a8a">场景与工位标定</text>
-    <text x="834" y="208" font-size="20" fill="#334155">工位边界与关键区域</text>
+    <rect x="737" y="88" width="196" height="168" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" />
+    <text x="835" y="156" font-size="26" font-weight="700" fill="#4c1d95">合规评估</text>
+    <text x="835" y="200" font-size="20" fill="#334155">大模型打分</text>
+
+    <rect x="972" y="88" width="196" height="168" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+    <text x="1070" y="156" font-size="26" font-weight="700" fill="#78350f">前端展现</text>
+    <text x="1070" y="200" font-size="20" fill="#334155">双路同步界面</text>
   </g>
 
-  <g fill="none" stroke="#475569" stroke-width="2.4" marker-end="url(#arrowSlate)">
-    <line x1="210" y1="234" x2="210" y2="270" />
-    <line x1="600" y1="234" x2="600" y2="270" />
-    <path d="M 280 234 L 280 254 L 930 254 L 930 270" />
-    <path d="M 990 234 L 990 246 L 290 246 L 290 270" />
+  <g fill="none" stroke="#475569" stroke-width="2.6" marker-end="url(#arrowMain)">
+    <line x1="228" y1="172" x2="263" y2="172" />
+    <line x1="463" y1="172" x2="498" y2="172" />
+    <line x1="698" y1="172" x2="733" y2="172" />
+    <line x1="933" y1="172" x2="968" y2="172" />
   </g>
 
-  <rect x="32" y="272" width="1136" height="40" rx="8" fill="#ffedd5" />
-  <text x="52" y="299" font-size="22" font-weight="700" fill="#9a3412">2. 多模态感知层（独立子进程解耦）</text>
-
-  <g>
-    <rect x="32" y="324" width="356" height="118" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6" />
-    <text x="52" y="364" font-size="25" font-weight="700" fill="#7c2d12">人员与视线感知</text>
-    <rect x="276" y="338" width="96" height="34" rx="6" fill="#fed7aa" />
-    <text x="324" y="362" font-size="20" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 0</text>
-    <text x="52" y="410" font-size="20" fill="#334155">追踪 · 视线 · 举手 · 身份</text>
-
-    <rect x="422" y="324" width="356" height="118" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6" />
-    <text x="442" y="364" font-size="25" font-weight="700" fill="#7c2d12">操作行为感知</text>
-    <rect x="666" y="338" width="96" height="34" rx="6" fill="#fed7aa" />
-    <text x="714" y="362" font-size="20" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 1</text>
-    <text x="442" y="410" font-size="20" fill="#334155">指屏 · 指文件 · 角色判别</text>
-
-    <rect x="812" y="324" width="356" height="118" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6" />
-    <text x="832" y="364" font-size="25" font-weight="700" fill="#7c2d12">流式语音感知</text>
-    <rect x="1056" y="338" width="96" height="34" rx="6" fill="#fed7aa" />
-    <text x="1104" y="362" font-size="20" font-weight="700" text-anchor="middle" fill="#9a3412">GPU 1</text>
-    <text x="832" y="410" font-size="20" fill="#334155">在线切片 · 语音转写对齐</text>
+  <g fill="none" stroke="#0d9488" stroke-width="2.2" stroke-dasharray="6 5" marker-start="url(#arrowBase)" marker-end="url(#arrowBase)">
+    <line x1="365" y1="260" x2="365" y2="322" />
+    <line x1="600" y1="260" x2="600" y2="322" />
+    <line x1="835" y1="260" x2="835" y2="322" />
+    <line x1="1070" y1="260" x2="1070" y2="322" />
   </g>
 
-  <g fill="none" stroke="#475569" stroke-width="2.4" marker-end="url(#arrowSlate)">
-    <line x1="210" y1="442" x2="210" y2="478" />
-    <line x1="600" y1="442" x2="600" y2="478" />
-    <path d="M 990 442 L 990 462 L 260 462 L 260 478" />
-    <path d="M 260 442 L 260 454 L 990 454 L 990 478" />
+  <rect x="32" y="326" width="1136" height="114" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8" />
+  <text x="60" y="370" font-size="26" font-weight="700" fill="#14532d">核心调度与服务底座</text>
+
+  <g font-size="21" font-weight="600" text-anchor="middle">
+    <rect x="60" y="388" width="320" height="38" rx="8" fill="#dcfce7" />
+    <text x="220" y="414" fill="#166534">事件总线解耦</text>
+
+    <rect x="440" y="388" width="320" height="38" rx="8" fill="#dcfce7" />
+    <text x="600" y="414" fill="#166534">全局时钟对齐</text>
+
+    <rect x="820" y="388" width="320" height="38" rx="8" fill="#ccfbf1" />
+    <text x="980" y="414" fill="#0f766e">双通道实时推送</text>
   </g>
-
-  <rect x="32" y="480" width="1136" height="40" rx="8" fill="#dcfce7" />
-  <text x="52" y="507" font-size="22" font-weight="700" fill="#166534">3. 核心调度与媒体层</text>
-
-  <g>
-    <rect x="32" y="532" width="356" height="106" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
-    <text x="54" y="572" font-size="25" font-weight="700" fill="#14532d">事件总线</text>
-    <text x="54" y="612" font-size="20" fill="#334155">解耦事件发布与订阅</text>
-
-    <rect x="422" y="532" width="356" height="106" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
-    <text x="444" y="572" font-size="25" font-weight="700" fill="#14532d">全局时钟对齐</text>
-    <text x="444" y="612" font-size="20" fill="#334155">多源进度协同推进</text>
-
-    <rect x="812" y="532" width="356" height="106" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
-    <text x="834" y="572" font-size="25" font-weight="700" fill="#14532d">视频流编码</text>
-    <text x="834" y="612" font-size="20" fill="#334155">双路实时媒体流输出</text>
-  </g>
-
-  <g fill="none" stroke="#475569" stroke-width="2.4" marker-end="url(#arrowSlate)">
-    <line x1="210" y1="638" x2="210" y2="674" />
-    <line x1="600" y1="638" x2="600" y2="674" />
-  </g>
-
-  <g>
-    <rect x="32" y="676" width="526" height="114" rx="12" fill="#fdf2f8" stroke="#db2777" stroke-width="1.6" />
-    <text x="54" y="718" font-size="26" font-weight="700" fill="#831843">五大规程引擎</text>
-    <rect x="404" y="690" width="136" height="34" rx="6" fill="#fbcfe8" />
-    <text x="472" y="714" font-size="20" font-weight="700" text-anchor="middle" fill="#9d174d">Web 进程</text>
-    <text x="54" y="762" font-size="20" fill="#334155">监护 · 自唱票 · 通报 · 沟通 · 状态</text>
-
-    <rect x="642" y="676" width="526" height="114" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6" />
-    <text x="664" y="718" font-size="26" font-weight="700" fill="#4c1d95">大模型合规评估</text>
-    <rect x="1004" y="690" width="146" height="34" rx="6" fill="#ddd6fe" />
-    <text x="1077" y="714" font-size="20" font-weight="700" text-anchor="middle" fill="#5b21b6">独立 GPU 1</text>
-    <text x="664" y="762" font-size="20" fill="#334155">证据链打分 · 直推前端 · 退出释显存</text>
-  </g>
-
-  <line x1="558" y1="733" x2="638" y2="733" stroke="#475569" stroke-width="2.4" marker-end="url(#arrowSlate)" />
-  <rect x="550" y="688" width="100" height="32" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
-  <text x="600" y="711" font-size="20" font-weight="700" text-anchor="middle" fill="#334155">流程闭环</text>
-
-  <g fill="none" stroke="#475569" stroke-width="2.4" marker-end="url(#arrowSlate)">
-    <line x1="210" y1="790" x2="210" y2="830" />
-  </g>
-  <rect x="148" y="792" width="96" height="30" rx="6" fill="#fce7f3" />
-  <text x="196" y="814" font-size="20" font-weight="700" text-anchor="middle" fill="#9d174d">事件流</text>
-
-  <g fill="none" stroke="#0d9488" stroke-width="2.4" marker-end="url(#arrowTeal)">
-    <path d="M 1146 638 L 1184 638 L 1184 812 L 486 812 L 486 830" />
-  </g>
-  <rect x="920" y="794" width="108" height="32" rx="6" fill="#ccfbf1" stroke="#5eead4" stroke-width="1" />
-  <text x="974" y="817" font-size="20" font-weight="700" text-anchor="middle" fill="#0f766e">视频流</text>
-
-  <g fill="none" stroke="#7c3aed" stroke-width="2.6" stroke-dasharray="7 5" marker-end="url(#arrowPurple)">
-    <path d="M 740 790 L 740 820 L 380 820 L 380 830" />
-  </g>
-  <rect x="526" y="794" width="132" height="32" rx="6" fill="#ede9fe" stroke="#a78bfa" stroke-width="1" />
-  <text x="592" y="817" font-size="20" font-weight="700" text-anchor="middle" fill="#5b21b6">直推报告</text>
-
-  <g>
-    <rect x="32" y="832" width="526" height="90" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6" />
-    <text x="54" y="870" font-size="25" font-weight="700" fill="#164e63">FastAPI 服务层</text>
-    <text x="54" y="904" font-size="20" fill="#334155">启停控制 · 双通道实时推送 · 状态快照</text>
-
-    <rect x="642" y="832" width="526" height="90" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.6" />
-    <text x="664" y="870" font-size="25" font-weight="700" fill="#78350f">Vue 3 前端界面</text>
-    <text x="664" y="904" font-size="20" fill="#334155">双路锁步播放 · 字幕 · 告警 · 评估</text>
-  </g>
-
-  <line x1="560" y1="877" x2="640" y2="877" stroke="#0891b2" stroke-width="2.4" marker-end="url(#arrowTeal)" marker-start="url(#arrowTeal)" />
 </svg>

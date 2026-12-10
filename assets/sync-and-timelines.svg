@@ -1,46 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" width="1200" height="790" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
-  <rect x="0" y="0" width="1200" height="790" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+  <rect x="0" y="0" width="1200" height="460" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 
-  <text x="36" y="54" font-size="36" font-weight="700" fill="#0f172a">时间轴隔离与前端同步机制</text>
+  <text x="36" y="54" font-size="36" font-weight="700" fill="#0f172a">时间轴隔离与前后端同步</text>
 
-  <rect x="32" y="82" width="1136" height="202" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
-  <text x="56" y="124" font-size="26" font-weight="700" fill="#0f172a">一、三条时间轴互不混用</text>
+  <text x="36" y="106" font-size="24" font-weight="700" fill="#334155">三条时间轴（互不混用）</text>
+  <g text-anchor="middle">
+    <rect x="32" y="124" width="356" height="118" rx="14" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6" />
+    <text x="210" y="172" font-size="26" font-weight="700" fill="#1e3a8a">播放时钟</text>
+    <text x="210" y="212" font-size="20" fill="#334155">控制画面与展示</text>
 
-  <rect x="56" y="144" width="346" height="118" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3" />
-  <text x="78" y="186" font-size="23" font-weight="700" fill="#1e3a8a">播放时钟</text>
-  <text x="78" y="226" font-size="20" fill="#334155">控制画面与事件展示</text>
+    <rect x="422" y="124" width="356" height="118" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
+    <text x="600" y="172" font-size="26" font-weight="700" fill="#14532d">对齐时钟</text>
+    <text x="600" y="212" font-size="20" fill="#334155">驱动推理协同</text>
 
-  <rect x="427" y="144" width="346" height="118" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.3" />
-  <text x="449" y="186" font-size="23" font-weight="700" fill="#14532d">推理对齐时钟</text>
-  <text x="449" y="226" font-size="20" fill="#334155">多源最小进度协同推进</text>
+    <rect x="812" y="124" width="356" height="118" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.6" />
+    <text x="990" y="172" font-size="26" font-weight="700" fill="#0f172a">系统墙钟</text>
+    <text x="990" y="212" font-size="20" fill="#334155">仅限心跳节流</text>
+  </g>
 
-  <rect x="798" y="144" width="346" height="118" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.3" />
-  <text x="820" y="186" font-size="23" font-weight="700" fill="#0f172a">系统墙钟</text>
-  <text x="820" y="226" font-size="20" fill="#334155">仅用于心跳与发送节流</text>
+  <text x="36" y="288" font-size="24" font-weight="700" fill="#334155">双通道实时同步</text>
+  <g text-anchor="middle">
+    <rect x="32" y="306" width="548" height="122" rx="14" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6" />
+    <text x="306" y="356" font-size="26" font-weight="700" fill="#155e75">双路视频锁步</text>
+    <text x="306" y="398" font-size="21" fill="#334155">主从画面跟随 · 偏差硬同步</text>
 
-  <rect x="32" y="304" width="1136" height="228" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
-  <text x="56" y="346" font-size="26" font-weight="700" fill="#0f172a">二、双通道推送与双路锁步</text>
-
-  <rect x="56" y="366" width="530" height="144" rx="10" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.3" />
-  <text x="78" y="408" font-size="23" font-weight="700" fill="#155e75">视频流通道（主从锁步）</text>
-  <text x="78" y="450" font-size="20" fill="#334155">正面为主时钟、操作盘从动跟随</text>
-  <text x="78" y="486" font-size="20" fill="#334155">偏差超阈值自动触发硬同步</text>
-
-  <rect x="614" y="366" width="530" height="144" rx="10" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.3" />
-  <text x="636" y="408" font-size="23" font-weight="700" fill="#9d174d">数据与评估通道</text>
-  <text x="636" y="450" font-size="20" fill="#334155">状态实时刷新 · 事件严格跟画面走</text>
-  <text x="636" y="486" font-size="20" fill="#334155">评估流式直推 · 重连补发快照恢复</text>
-
-  <rect x="32" y="552" width="1136" height="214" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
-  <text x="56" y="594" font-size="26" font-weight="700" fill="#0f172a">三、同秒流程通知稳定排序</text>
-
-  <rect x="56" y="616" width="1088" height="60" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
-  <rect x="70" y="626" width="268" height="40" rx="8" fill="#dbeafe" />
-  <text x="204" y="653" font-size="20" font-weight="700" text-anchor="middle" fill="#1d4ed8">同流程（同句应答）</text>
-  <text x="364" y="653" font-size="21" fill="#1e293b">先「开始」 → 后「结束」，保证起止顺序不倒置</text>
-
-  <rect x="56" y="688" width="1088" height="60" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" />
-  <rect x="70" y="698" width="268" height="40" rx="8" fill="#ffedd5" />
-  <text x="204" y="725" font-size="20" font-weight="700" text-anchor="middle" fill="#c2410c">跨流程（被新沟通顶掉）</text>
-  <text x="364" y="725" font-size="21" fill="#1e293b">先旧流程「结束」 → 后新流程「开始」，语义不串台</text>
+    <rect x="620" y="306" width="548" height="122" rx="14" fill="#fdf2f8" stroke="#db2777" stroke-width="1.6" />
+    <text x="894" y="356" font-size="26" font-weight="700" fill="#831843">数据与评估推送</text>
+    <text x="894" y="398" font-size="21" fill="#334155">事件跟画面 · 刷新快照恢复</text>
+  </g>
 </svg>
