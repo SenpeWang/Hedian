@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | **浅层约束** | 语法、格式、静态卫生 | Python 编译与 `ruff`（`E`/`W`/`F`、120 列）；前端 ESLint / `vue-tsc` / `vite build`（本地推荐补充 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
 | **浅层约束** | 注释卫生 | 全仓源码与配置禁止普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | `tools/check_no_comments.py` | **CI 拦截（exit 1）** |
-| **浅层约束** | 文档结构与清单同步 | 必备目录 `README.md`、源码文件清单双向一致、相对链接零死链、`config.yaml` 顶层配置段覆盖 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
+| **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 20px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 提交格式与 PR 同步提醒 | Conventional Commits 校验；PR 改动源码未改对应文档时发提示 | `commitlint.yml`、`check_docs.py --pr-diff` | **commitlint 拦截 / PR 告警** |
 | **深层约束** | 架构边界与依赖方向 | 跨层依赖单向、纯逻辑与重依赖隔离、PEP 562 延迟导出、进程显存隔离 | `AGENTS.md` + 各目录 `README.md` | **Code Review 打回** |
 | **深层约束** | 协议契约与时间轴不变量 | 冻结前后端字段名与 Redis 键、禁止混用三条时间轴、语音进度与关键词时序不可变 | `API.md` + `命名规范.md` | **静默断链 / 审查打回** |
@@ -24,13 +24,14 @@
 1. **零普通注释红线**
    - 源码与配置文件禁止出现普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），由 [tools/check_no_comments.py](tools/check_no_comments.py) 在 CI 强制检查。
    - **唯一放行项**：Python docstring（Google 风格 `Args` / `Returns`）、前端 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 指令以及 `.sh` 首行 shebang（`#!...`）。
-2. **文档结构与文件清单机械同步**
-   - 由 [tools/check_docs.py](tools/check_docs.py) 在 CI 强制检查，保证文档永不滞后于目录树：
-     - 每个受管目录（`core/`、`modules/` 及其 5 个子模块、`rules/`、`evaluation/`、`web/`、`frontend/`、`tools/`、`tests/`）必须存在 `README.md` 且在根 [README.md](README.md) 导航表中可直达；
-     - 目录内实际源码文件（Python 目录的 `*.py`、前端 `frontend/src/` 的 `*.ts`/`*.vue`/`*.css`）必须在对应 `<dir>/README.md` 中列出；
+2. **文档结构、文件清单与 SVG 规范机械同步**
+   - 由 [tools/check_docs.py](tools/check_docs.py) 在 CI 强制检查，保证文档与图示永不滞后或损坏：
+     - 每个受管目录（`core/`、`modules/` 及其 5 个子模块、`rules/`、`evaluation/`、`web/`、`frontend/`、`tools/`、`tests/`、`assets/`）必须存在 `README.md` 且在根 [README.md](README.md) 导航表中可直达；
+     - 目录内实际源码文件（Python 目录的 `*.py`、前端 `frontend/src/` 的 `*.ts`/`*.vue`/`*.css`、`assets/*.svg`）必须在对应 `<dir>/README.md` 中列出；
      - `<dir>/README.md` 的目录树代码块（`├──` / `└──`）中不能残留已删除或不存在的文件名；
      - 根文档与各目录 `README.md` 中的所有相对 Markdown 链接不得存在死链；
-     - [config.yaml](config.yaml) 的所有顶层配置段必须在文档中有说明覆盖。
+     - [config.yaml](config.yaml) 的所有顶层配置段必须在文档中有说明覆盖；
+     - `assets/*.svg` 必须为合法 XML、存在显式 `viewBox`、禁止 `<!-- -->` 注释与 `<foreignObject>`/`<script>`/`@import`，且所有文本有效 `font-size ≥ 20`（聚焦宏观架构，不堆砌细节，规范见 [assets/README.md](assets/README.md)）。
 3. **代码质量与构建门禁**
    - Python：`python -m compileall -q main.py core modules evaluation rules web tools tests` 与 `ruff check .`（配置见 [pyproject.toml](pyproject.toml)）。
    - 前端：CI 运行 `npm run lint`、`npm run build`（`vue-tsc -b && vite build`）；提交前本地推荐同步执行 `npx prettier --check 'src/**/*.{ts,vue}'`。
@@ -71,7 +72,9 @@
 | 改动类型 | 必须同步更新的文档 |
 |---|---|
 | 新增、删除、重命名源码或测试文件 | 所在目录的 `<dir>/README.md`（若为新建目录，同步更新根 [README.md](README.md) 与 [tools/check_docs.py](tools/check_docs.py)） |
-| 调整模块职责、进程运行方式（如内嵌/独立进程）、依赖方向 | 对应目录 `README.md` 及关联上下游目录 `README.md` |
+| 调整模块职责、进程运行方式（如内嵌/独立进程）、依赖方向或 GPU 拓扑 | 对应目录 `README.md`、上下游目录 `README.md` 及 [assets/architecture.svg](assets/architecture.svg) |
+| 增删或修改规程状态机、时间轴 / WS 同步语义、流式语音流水线 | 对应模块 `README.md`、[API.md](API.md) 及对应 SVG（`rules-lifecycle.svg` / `sync-and-timelines.svg` / `voice-pipeline.svg`） |
+| 新增或调整 `assets/*.svg` 图示 | [assets/README.md](assets/README.md) 与根 [README.md](README.md) |
 | 增删或修改 HTTP 路由、WS 消息字段、`EventTopic`、Redis 键、落盘 JSON 结构 | [API.md](API.md) + 生产方与消费方目录 `README.md` |
 | 新增、修改或废弃 [config.yaml](config.yaml) 配置项或默认值语义 | 根 [README.md](README.md) 配置参考表 + 对应模块 `<dir>/README.md` |
 | 新增核心概念词或调整变量命名规范 | [命名规范.md](命名规范.md) |

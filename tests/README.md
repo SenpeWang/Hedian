@@ -14,7 +14,7 @@ tests/
 ├── test_behavior_utils.py      # 几何距离 / IoU / PoseTools / PoseEMAFilter / judge_pointing
 ├── test_voice_pipeline.py      # SentenceAssembler / 保护词辅助 / SilenceVadSegmenter / FixedWindowSegmenter
 ├── test_check_no_comments.py   # tools/check_no_comments.py 多语言词法检查单测
-└── test_check_docs.py          # tools/check_docs.py 文档一致性与 PR 提醒单测
+└── test_check_docs.py          # tools/check_docs.py 文档一致性、SVG 规范与 PR 提醒单测
 ```
 
 ## 运行方式

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 370" width="1200" height="370" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
   <defs>
     <marker id="arrowVoice" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 1 L 8 5 L 0 9 z" fill="#0284c7" />
@@ -8,82 +8,67 @@
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="1200" height="370" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 
-  <text x="32" y="38" font-size="20" font-weight="700" fill="#0f172a">块级流式语音处理流水线（modules/voice/）</text>
-  <text x="32" y="60" font-size="12.5" fill="#475569">增量拉流 + 在线切片 + 逐段解码保留字级时间戳 + 跨段成句，兼顾低首包延迟与下游时间精确对齐</text>
+  <text x="36" y="54" font-size="36" font-weight="700" fill="#0f172a">块级流式语音流水线</text>
 
   <g>
-    <rect x="32" y="84" width="352" height="102" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
-    <rect x="46" y="96" width="24" height="24" rx="12" fill="#0284c7" />
-    <text x="58" y="113" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
-    <text x="80" y="113" font-size="14" font-weight="700" fill="#0c4a6e">ffmpeg 增量拉流</text>
-    <text x="46" y="139" font-size="12" fill="#334155">按 stream_block_sec (0.2s) 增量读 PCM</text>
-    <text x="46" y="159" font-size="12" fill="#334155">同一代码路径兼容本地视频与 RTSP/RTMP/HTTP</text>
-    <text x="46" y="177" font-size="11" fill="#0369a1">streaming_source.py</text>
+    <rect x="32" y="84" width="356" height="156" rx="12" fill="#ffffff" stroke="#0284c7" stroke-width="1.8" />
+    <rect x="52" y="102" width="34" height="34" rx="17" fill="#0284c7" />
+    <text x="69" y="126" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
+    <text x="98" y="128" font-size="25" font-weight="700" fill="#0c4a6e">增量拉流</text>
+    <text x="52" y="176" font-size="20" fill="#334155">实时块级读取音频流</text>
+    <text x="52" y="212" font-size="20" fill="#334155">兼容本地视频与直播源</text>
 
-    <rect x="424" y="84" width="352" height="102" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
-    <rect x="438" y="96" width="24" height="24" rx="12" fill="#0284c7" />
-    <text x="450" y="113" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
-    <text x="472" y="113" font-size="14" font-weight="700" fill="#0c4a6e">有界环形缓冲</text>
-    <text x="438" y="139" font-size="12" fill="#334155">按绝对秒保留约 38.6s（含回看窗与上下文）</text>
-    <text x="438" y="159" font-size="12" fill="#334155">内存占用 O(1) 有界，与音频总时长完全无关</text>
-    <text x="438" y="177" font-size="11" fill="#0369a1">固定上限防长时运行 OOM</text>
+    <rect x="422" y="84" width="356" height="156" rx="12" fill="#ffffff" stroke="#0284c7" stroke-width="1.8" />
+    <rect x="442" y="102" width="34" height="34" rx="17" fill="#0284c7" />
+    <text x="459" y="126" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
+    <text x="488" y="128" font-size="25" font-weight="700" fill="#0c4a6e">环形缓冲</text>
+    <text x="442" y="176" font-size="20" fill="#334155">固定时间窗有界缓存</text>
+    <text x="442" y="212" font-size="20" fill="#334155">内存恒定不随片长增长</text>
 
-    <rect x="816" y="84" width="352" height="102" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
-    <rect x="830" y="96" width="24" height="24" rx="12" fill="#0284c7" />
-    <text x="842" y="113" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
-    <text x="864" y="113" font-size="14" font-weight="700" fill="#0c4a6e">可插拔在线切片</text>
-    <text x="830" y="139" font-size="12" fill="#334155">silence_vad（超长段挑能量最低点防切词）</text>
-    <text x="830" y="159" font-size="12" fill="#334155">或 fixed_window；均前拼 0.4s 左上下文重叠</text>
-    <text x="830" y="177" font-size="11" fill="#0369a1">segmenters.py（运行时可切换）</text>
+    <rect x="812" y="84" width="356" height="156" rx="12" fill="#ffffff" stroke="#0284c7" stroke-width="1.8" />
+    <rect x="832" y="102" width="34" height="34" rx="17" fill="#0284c7" />
+    <text x="849" y="126" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
+    <text x="878" y="128" font-size="25" font-weight="700" fill="#0c4a6e">在线切片</text>
+    <text x="832" y="176" font-size="20" fill="#334155">能量低点防切词边界</text>
+    <text x="832" y="212" font-size="20" fill="#334155">自动拼接左上下文重叠</text>
   </g>
 
-  <g fill="none" stroke="#0284c7" stroke-width="2" marker-end="url(#arrowVoice)">
-    <line x1="384" y1="135" x2="421" y2="135" />
-    <line x1="776" y1="135" x2="813" y2="135" />
-    <path d="M 992 186 L 992 214" />
+  <g fill="none" stroke="#0284c7" stroke-width="2.6" marker-end="url(#arrowVoice)">
+    <line x1="388" y1="162" x2="418" y2="162" />
+    <line x1="778" y1="162" x2="808" y2="162" />
+    <line x1="990" y1="240" x2="990" y2="294" />
   </g>
 
   <g>
-    <rect x="816" y="216" width="352" height="102" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="1.5" />
-    <rect x="830" y="228" width="24" height="24" rx="12" fill="#16a34a" />
-    <text x="842" y="245" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
-    <text x="864" y="245" font-size="14" font-weight="700" fill="#14532d">Qwen3-ASR 逐段解码</text>
-    <text x="830" y="271" font-size="12" fill="#334155">段闭合立即解码，保留字词级时间戳</text>
-    <text x="830" y="291" font-size="12" fill="#334155">进度严格按已解码段结束时间上报（禁读取游标）</text>
-    <text x="830" y="309" font-size="11" fill="#15803d">ForcedAligner 精确时间对齐</text>
+    <rect x="812" y="298" width="356" height="156" rx="12" fill="#ffffff" stroke="#16a34a" stroke-width="1.8" />
+    <rect x="832" y="316" width="34" height="34" rx="17" fill="#16a34a" />
+    <text x="849" y="340" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
+    <text x="878" y="342" font-size="25" font-weight="700" fill="#14532d">逐段解码</text>
+    <text x="832" y="390" font-size="20" fill="#334155">段闭合立即触发转写</text>
+    <text x="832" y="426" font-size="20" fill="#334155">保留字词级精确时间戳</text>
 
-    <rect x="424" y="216" width="352" height="102" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="1.5" />
-    <rect x="438" y="228" width="24" height="24" rx="12" fill="#16a34a" />
-    <text x="450" y="245" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">5</text>
-    <text x="472" y="245" font-size="14" font-weight="700" fill="#14532d">SentenceAssembler 跨段成句</text>
-    <text x="438" y="271" font-size="12" fill="#334155">重叠区按时间戳去重；保护词防句边界切分</text>
-    <text x="438" y="291" font-size="12" fill="#334155">前缀挂起最多 2.0s；达 30s 上限强制封句</text>
-    <text x="438" y="309" font-size="11" fill="#15803d">sentence_assembler.py</text>
+    <rect x="422" y="298" width="356" height="156" rx="12" fill="#ffffff" stroke="#16a34a" stroke-width="1.8" />
+    <rect x="442" y="316" width="34" height="34" rx="17" fill="#16a34a" />
+    <text x="459" y="340" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">5</text>
+    <text x="488" y="342" font-size="25" font-weight="700" fill="#14532d">跨段成句</text>
+    <text x="442" y="390" font-size="20" fill="#334155">重叠区按时间戳去重</text>
+    <text x="442" y="426" font-size="20" fill="#334155">保护词防句边界切开</text>
 
-    <rect x="32" y="216" width="352" height="102" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="1.5" />
-    <rect x="46" y="228" width="24" height="24" rx="12" fill="#16a34a" />
-    <text x="58" y="245" font-size="12.5" font-weight="700" text-anchor="middle" fill="#ffffff">6</text>
-    <text x="80" y="245" font-size="14" font-weight="700" fill="#14532d">按序输出 VOICE_KEY_MOMENT</text>
-    <text x="46" y="271" font-size="12" fill="#334155">process_transcribed_words 术语纠错与设备码</text>
-    <text x="46" y="291" font-size="12" fill="#334155">严格按句中实际出现位置排序输出至规则层</text>
-    <text x="46" y="309" font-size="11" fill="#15803d">保障 岗位词 → 请讲 → 收到 时序不变</text>
+    <rect x="32" y="298" width="356" height="156" rx="12" fill="#ffffff" stroke="#16a34a" stroke-width="1.8" />
+    <rect x="52" y="316" width="34" height="34" rx="17" fill="#16a34a" />
+    <text x="69" y="340" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">6</text>
+    <text x="98" y="342" font-size="25" font-weight="700" fill="#14532d">按序输出</text>
+    <text x="52" y="390" font-size="20" fill="#334155">术语纠错与设备码归一</text>
+    <text x="52" y="426" font-size="20" fill="#334155">按句内词序送入规程层</text>
   </g>
 
-  <g fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#arrowVoiceGreen)">
-    <line x1="816" y1="267" x2="779" y2="267" />
-    <line x1="424" y1="267" x2="387" y2="267" />
+  <g fill="none" stroke="#16a34a" stroke-width="2.6" marker-end="url(#arrowVoiceGreen)">
+    <line x1="812" y1="376" x2="782" y2="376" />
+    <line x1="422" y1="376" x2="392" y2="376" />
   </g>
 
-  <g font-size="11.5" font-weight="600">
-    <rect x="32" y="332" width="318" height="26" rx="6" fill="#e0f2fe" />
-    <text x="46" y="349.5" fill="#0369a1">首包延迟约 0.8s（仅等首段尾静音，无需全扫）</text>
-
-    <rect x="366" y="332" width="430" height="26" rx="6" fill="#dcfce7" />
-    <text x="380" y="349.5" fill="#15803d">保护词默认自动派生（防止「一回路 / 机组长 / 收到」被切断）</text>
-
-    <rect x="812" y="332" width="356" height="26" rx="6" fill="#fef3c7" />
-    <text x="826" y="349.5" fill="#b45309">sentence_gap_sec(1.0) ≥ vad_min_silence_sec(0.8)</text>
-  </g>
+  <rect x="32" y="476" width="1136" height="60" rx="10" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.2" />
+  <text x="56" y="514" font-size="21" font-weight="600" fill="#0369a1">设计要点：低首包延迟 · 保留字级时间戳对齐 · 保护词防切分与严格句内词序</text>
 </svg>

@@ -9,7 +9,7 @@
 | **后端与总线** | Python 3.10 · FastAPI · Redis Stream + Hash（事件总线与状态快照）· ffmpeg fMP4 |
 | **前端与播放** | Vue 3 · TypeScript · Vite · ESLint + Prettier · MSE 双路流式锁步播放 |
 | **多模态感知** | YOLO11 检测 · YOLO26s 姿态 · OC-SORT 跟踪 · Gazelle/ONNX 视线 · InsightFace 人脸 · MediaPipe 21 点手势 · Qwen3-ASR 流式对齐 · Qwen3-8B 评估 |
-| **工程与规模** | 80 个 Python 文件 / 约 20,000 行 · 27 个前端源文件 / 约 2,550 行 · 41 项离线 `unittest` 单测 · CI 双层门禁（[AGENTS.md](AGENTS.md)） |
+| **工程与规模** | 80 个 Python 文件 / 约 20,000 行 · 27 个前端源文件 / 约 2,550 行 · 42 项离线 `unittest` 单测 · CI 双层门禁（[AGENTS.md](AGENTS.md)） |
 
 ---
 
@@ -294,7 +294,7 @@ pkill -f main.py                          # 直接结束服务进程
 ├── web/                    # FastAPI 路由 / WebSocket 推送 / 可视化流转发
 ├── frontend/               # Vue 3 + TypeScript + Vite 前端界面与 MSE 播放内核
 ├── tools/                  # 工位标定脚本、全仓零注释检查与文档一致性门禁
-├── tests/                  # 离线纯逻辑 stdlib unittest 测试套件（41 项用例）
+├── tests/                  # 离线纯逻辑 stdlib unittest 测试套件（42 项用例）
 ├── models/                 # 模型权重目录（自备，不入库）
 └── data/                   # 输入视频与输出目录（除 workstations.json 外不入库）
 ```
@@ -305,6 +305,7 @@ pkill -f main.py                          # 直接结束服务进程
 
 | 目录 | 职责说明 | 目录文档 |
 |---|---|---|
+| `assets/` | 面向 GitHub 的架构 / 规程 / 同步 / 语音 SVG 图示与字号规范 | [assets/README.md](assets/README.md) |
 | `core/` | 事件总线、推理流同步、原子存储、fMP4 编码与几何工具 | [core/README.md](core/README.md) |
 | `modules/` | 多模态感知层总览与子进程 / 内嵌拓扑 | [modules/README.md](modules/README.md) |
 | `modules/tracker/` | 正面视角多目标跟踪、场景加载与调度编排 | [modules/tracker/README.md](modules/tracker/README.md) |
@@ -340,7 +341,7 @@ pkill -f main.py                          # 直接结束服务进程
 
 ## 开发说明
 
-- **AI 协作与双层约束**：任何代码、脚本或配置改动都必须遵守 [AGENTS.md](AGENTS.md) 中的浅层 CI 门禁与深层架构/时间轴/单一事实源约束，改动语义后须按矩阵**同步更新对应文档**。
+- **AI 协作、文档与 SVG 同步约束**：任何代码、脚本、配置或 SVG 图示改动都必须遵守 [AGENTS.md](AGENTS.md) 中的浅层 CI 门禁与深层架构/时间轴/单一事实源约束；涉及拓扑、规程、同步或语音流水线改动须按矩阵**同步更新对应目录 `README.md` 与 `assets/*.svg`**（SVG 聚焦宏观展示，采用 `1200` 宽画布、全图最低 `20px`、标题 `24–52px`、零 XML 注释，详见 [assets/README.md](assets/README.md)）。
 - **契约与命名唯一源**：新增或调整 HTTP / WebSocket / `EventTopic` / Redis 键须同步更新 [API.md](API.md)；新增概念与变量命名须遵循 [命名规范.md](命名规范.md)。
 - **模块与规则扩展**：
   - 新增感知模块：在 `modules/` 下实现并向 `EventBus` 发布事件，在 `config.yaml` 增加 `modules.*` 开关并同步目录文档；
@@ -356,7 +357,7 @@ pkill -f main.py                          # 直接结束服务进程
 - **代码风格**：Python 遵循 PEP 8 与 Google Python Style Guide（4 空格缩进、行宽 ≤ 120 列、完整类型注解、Google 风格 docstring）；前端遵循 ESLint + Prettier（`frontend/eslint.config.js`、`frontend/.prettierrc`）。
 - **零普通注释红线**：仓库所有源码与配置**禁止普通注释**（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring、前端 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 与 `.sh` 首行 shebang。
 - **CI 门禁（`.github/workflows/lint.yml`）**：
-  - Python：`ruff check .`、`python -m compileall -q ...`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（PR 附带 `--pr-diff` 同步提醒）以及 `python -m unittest discover -s tests -v`；
+  - Python：`ruff check .`、`python -m compileall -q ...`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（文档、相对链接、`assets/*.svg` 规范检查及 PR `--pr-diff` 同步提醒）以及 `python -m unittest discover -s tests -v`；
   - 前端：`npm run lint`、`vue-tsc -b` 与 `vite build`。
 - **本地验证速查**：
 

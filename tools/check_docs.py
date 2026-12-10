@@ -7,9 +7,13 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from typing import List, Sequence, Set, Tuple
 
 import yaml
+
+MIN_SVG_FONT_SIZE: float = 20.0
+FORBIDDEN_SVG_TAGS: Set[str] = {"foreignobject", "script", "link"}
 
 MANAGED_PY_DIRS: Tuple[str, ...] = (
     "core",
@@ -26,7 +30,7 @@ MANAGED_PY_DIRS: Tuple[str, ...] = (
     "tests",
 )
 
-MANAGED_ALL_DIRS: Tuple[str, ...] = MANAGED_PY_DIRS + ("frontend",)
+MANAGED_ALL_DIRS: Tuple[str, ...] = MANAGED_PY_DIRS + ("frontend", "assets")
 
 TRACKED_ROOT_DOCS: Tuple[str, ...] = (
     "README.md",
@@ -54,6 +58,7 @@ TREE_FILE_EXTENSIONS: Tuple[str, ...] = (
     ".mjs",
     ".html",
     ".json",
+    ".svg",
 )
 
 
@@ -127,6 +132,14 @@ def check_dir_file_coverage(repo_root: str) -> List[str]:
                         issues.append(
                             f"frontend/README.md does not list source file: {rel_file}"
                         )
+
+    assets_dir = os.path.join(repo_root, "assets")
+    assets_readme = os.path.join(assets_dir, "README.md")
+    if os.path.isdir(assets_dir) and os.path.isfile(assets_readme):
+        assets_text = _read_text(assets_readme)
+        for filename in sorted(os.listdir(assets_dir)):
+            if filename.endswith(".svg") and filename not in assets_text:
+                issues.append(f"assets/README.md does not list SVG asset: {filename}")
     return issues
 
 
@@ -248,6 +261,83 @@ def check_config_sections_documented(repo_root: str) -> List[str]:
     return issues
 
 
+def _parse_svg_font_size(raw_value: str | None) -> float | None:
+    if raw_value is None:
+        return None
+    matched = re.match(r"^\s*([0-9]+(?:\.[0-9]+)?)", raw_value)
+    if not matched:
+        return None
+    return float(matched.group(1))
+
+
+def _check_svg_element_tree(
+    element: ET.Element,
+    svg_rel: str,
+    inherited_font_size: float | None,
+    issues: List[str],
+) -> None:
+    tag = element.tag.split("}")[-1].lower()
+    if tag in FORBIDDEN_SVG_TAGS:
+        issues.append(f"{svg_rel}: forbidden SVG tag <{tag}>")
+
+    parsed_size = _parse_svg_font_size(element.attrib.get("font-size"))
+    current_size = parsed_size if parsed_size is not None else inherited_font_size
+
+    if tag == "text":
+        text_content = "".join(element.itertext()).strip()
+        if text_content:
+            if current_size is None:
+                issues.append(f"{svg_rel}: <text> missing explicit font-size ({text_content[:24]})")
+            elif current_size < MIN_SVG_FONT_SIZE:
+                issues.append(
+                    f"{svg_rel}: font-size {current_size:g} < {MIN_SVG_FONT_SIZE:g} ({text_content[:24]})"
+                )
+
+    for child in element:
+        _check_svg_element_tree(child, svg_rel, current_size, issues)
+
+
+def check_svg_assets(repo_root: str) -> List[str]:
+    """Verify SVG diagrams under assets/ satisfy XML, hygiene, and readability rules.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        List of violation messages.
+    """
+    assets_dir = os.path.join(repo_root, "assets")
+    if not os.path.isdir(assets_dir):
+        return []
+
+    issues: List[str] = []
+    for filename in sorted(os.listdir(assets_dir)):
+        if not filename.endswith(".svg"):
+            continue
+        svg_rel = f"assets/{filename}"
+        svg_abs = os.path.join(assets_dir, filename)
+        raw_text = _read_text(svg_abs)
+
+        if "<!--" in raw_text:
+            issues.append(f"{svg_rel}: XML comments are forbidden")
+        if "@import" in raw_text:
+            issues.append(f"{svg_rel}: external @import rules are forbidden")
+
+        try:
+            root = ET.fromstring(raw_text)
+        except ET.ParseError as exc:
+            issues.append(f"{svg_rel}: invalid XML ({exc})")
+            continue
+
+        if not root.attrib.get("viewBox", "").strip():
+            issues.append(f"{svg_rel}: missing explicit viewBox attribute")
+
+        root_font_size = _parse_svg_font_size(root.attrib.get("font-size"))
+        _check_svg_element_tree(root, svg_rel, root_font_size, issues)
+
+    return issues
+
+
 def run_all_checks(repo_root: str) -> List[str]:
     """Run all deterministic documentation consistency checks.
 
@@ -263,6 +353,7 @@ def run_all_checks(repo_root: str) -> List[str]:
     issues.extend(check_stale_tree_entries(repo_root))
     issues.extend(check_relative_links(repo_root))
     issues.extend(check_config_sections_documented(repo_root))
+    issues.extend(check_svg_assets(repo_root))
     return issues
 
 
