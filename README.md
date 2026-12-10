@@ -137,8 +137,8 @@
 | `Qwen3-ForcedAligner-0.6B` | 字词级强制对齐（`voice.aligner_path`） | `models/voice/qwen/Qwen3-ForcedAligner-0.6B` |
 | `Qwen3-8B` | 合规评估大模型（`evaluation.model_path`） | `models/evaluation/Qwen3-8B` |
 
-> [!WARNING]
-> 当前仓库 [config.yaml](config.yaml) 中 `voice.model_path` 为示例绝对路径，**生产部署或跨机迁移前务必将其及各权重路径修改为本机真实路径**（或使用自定义 `--config` 覆盖，切勿将个人绝对路径提交回仓库）。
+> [!NOTE]
+> 生产运维通过 `--config config.prod.yaml`（外部独立配置副本）覆盖本机权重路径（如 `voice.model_path`）；开发阶段严禁擅自改动仓库受控 [config.yaml](config.yaml) 中现有模型路径与标定阈值。
 
 ### 2. 视频与场景标定 → `data/`
 
@@ -350,6 +350,7 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 ```bash
 python3 tools/check_no_comments.py
 python3 tools/check_docs.py
+python3 tools/check_docs.py --working-tree
 python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
 ```

@@ -444,8 +444,36 @@ def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> List[str
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
+def _parse_porcelain_paths(porcelain_output: str) -> List[str]:
+    paths: List[str] = []
+    for raw_line in porcelain_output.splitlines():
+        if len(raw_line) < 4:
+            continue
+        entry = raw_line[3:].strip()
+        if " -> " in entry:
+            entry = entry.split(" -> ", 1)[1].strip()
+        if entry.startswith('"') and entry.endswith('"') and len(entry) >= 2:
+            entry = entry[1:-1]
+        if entry:
+            paths.append(entry)
+    return paths
+
+
+def _git_working_tree_files(repo_root: str) -> List[str]:
+    result = subprocess.run(
+        ["git", "-c", "core.quotePath=false", "status", "--porcelain"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return []
+    return _parse_porcelain_paths(result.stdout)
+
+
 def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int:
-    """CLI entrypoint for documentation consistency check and PR diff reminder.
+    """CLI entrypoint for documentation consistency check and sync reminders.
 
     Args:
         argv: Optional CLI argument list.
@@ -461,6 +489,11 @@ def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int
         metavar=("BASE", "HEAD"),
         help="Emit non-blocking sync reminders for git diff BASE...HEAD",
     )
+    parser.add_argument(
+        "--working-tree",
+        action="store_true",
+        help="Emit doc-sync reminders for current uncommitted git working-tree changes",
+    )
     args = parser.parse_args(argv)
     resolved_root = repo_root or os.path.dirname(
         os.path.dirname(os.path.abspath(__file__))
@@ -473,6 +506,15 @@ def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int
             print(f"::warning::{warning}")
         if not warnings:
             print("PR doc-sync check: no missing doc reminders.")
+        return 0
+
+    if args.working_tree:
+        changed = _git_working_tree_files(resolved_root)
+        warnings = collect_doc_sync_warnings(changed)
+        for warning in warnings:
+            print(f"DOC SYNC REMINDER: {warning}")
+        if not warnings:
+            print("Working-tree doc-sync check: no missing doc reminders.")
         return 0
 
     issues = run_all_checks(resolved_root)

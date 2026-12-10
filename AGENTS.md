@@ -1,6 +1,24 @@
 # Hedian AI 编码与文档协作约束
 
-本文件是仓库面向现代 AI 编码 IDE（Antigravity、Cursor、Codex、Claude Code、Copilot 等）的**唯一权威约束入口**。所有改动按「**浅层约束**（机械可判、CI 强拦截）」与「**深层约束**（架构边界、契约语义、行为验证）」两层执行。
+本文件是仓库面向现代 AI 编码 IDE（Antigravity、Cursor、Codex、Claude Code、Copilot 等）的**唯一权威约束入口**。所有改动按「**AI 协作铁律（最高优先级）**」「**浅层约束**（CI 强拦截）」与「**深层约束**（架构边界、契约语义、行为验证）」执行。
+
+---
+
+## 零、AI 协作铁律（最高优先级）
+
+以下 7 条规则高于一切优化冲动，违反任一条均视为任务失败：
+
+1. **零普通注释，严禁变相注释**：源码与配置禁止 `#`、`//`、非 JSDoc `/* */`、`<!-- -->`；Python 仅允许模块、类与公开函数的 Google 风格 docstring（只陈述契约、`Args`、`Returns`，**禁止在函数体内用裸字符串或冗长 docstring 变相写过程注释**）；前端仅公开导出接口与组件使用 TSDoc（`/** ... */`），另仅放行 `*.d.ts` 指令与 `.sh` 首行 shebang。
+2. **改代码必同步文档（实时更新闭环）**：任何影响职责、行为、参数、路由、事件、目录或架构的改动，必须在**同一次修改**中同步更新对应文档；若确属纯内部修复且无语义漂移，**必须在最终回复中显式声明「已核对关联文档，无语义变化」**，禁止为了消告警向文档注水。
+3. **不可触碰保护区（Protected Zones）**：未经用户明确指令，**严禁擅自修改或替换**：
+   - 模型选型、权重文件名、推理精度及 [config.yaml](config.yaml) 中现有模型路径（含 `voice.model_path`）；
+   - [evaluation/qwen_evaluator.py](evaluation/qwen_evaluator.py) 中的合规评估 Prompt 模板；
+   - [config.yaml](config.yaml) 中已标定的业务与检测阈值（`supervision.*`、`gaze.*`、`behavior.*`、`identity.*`、`voice.*`、`rules.params.*`）；
+   - [data/workstations.json](data/workstations.json) 现场标定数据与 [API.md](API.md) 已冻结的协议字段 / Redis 键。
+4. **最小变更与禁止顺手重构**：只改动当前任务直接相关的文件与关联文档；禁止顺手重构无关代码、禁止擅自升级依赖（`requirements.txt` / `package.json`）、禁止未经授权执行 `git commit` / `git push` 或破坏性 Git 操作。
+5. **先读后改，不确定先问**：修改任意目录前先读目标目录 `README.md` 与实际源码；遇到规程语义歧义、破坏性接口变更或多种方案权衡时，先与用户确认再动手。
+6. **诚实验证，禁止造假**：改动核心逻辑须补充并跑通 `tests/` 离线单测（断言公开行为契约，禁止删用例或放宽断言）；若本地缺少 GPU、权重、`ruff` 或 `node_modules`，必须在回答中如实标明未运行项。
+7. **交付前必跑门禁**：完成编码后必须依次执行 `check_no_comments.py`、`check_docs.py`、`check_docs.py --working-tree`、`compileall` 与 `unittest`。
 
 ---
 
@@ -11,10 +29,10 @@
 | **浅层约束** | 语法、格式、静态卫生 | Python 编译与 `ruff`（`E`/`W`/`F`、120 列）；前端 ESLint / `vue-tsc` / `vite build`（推荐 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
 | **浅层约束** | 注释卫生 | 全仓源码与配置禁止普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | `tools/check_no_comments.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 20px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
-| **浅层约束** | 提交格式与 PR 同步提醒 | Conventional Commits 校验；PR 改动源码未改对应文档时输出同步提示 | `commitlint.yml`、`check_docs.py --pr-diff` | **commitlint 拦截 / PR 告警** |
+| **浅层约束** | 提交格式与文档同步核对 | Conventional Commits 校验；本地工作区与 PR 阶段输出变更源码的文档同步提醒 | `commitlint.yml`、`check_docs.py`（`--working-tree` / `--pr-diff`） | **commitlint 拦截 / 同步告警** |
 | **深层约束** | 架构边界与依赖方向 | 跨层依赖单向、纯逻辑与重依赖隔离、PEP 562 延迟导出、进程与显存隔离 | `AGENTS.md` + 各目录 `README.md` | **Code Review 打回** |
 | **深层约束** | 协议契约与时间轴不变量 | 冻结前后端字段名与 Redis 键、严禁混用三条时间轴、语音进度与关键词时序不可变 | [API.md](API.md) + [命名规范.md](命名规范.md) | **静默断链 / 审查打回** |
-| **深层约束** | 单一事实源与文档同步 | 配置/命名/契约/职责/SVG 各自唯一定点维护，语义改动必同步对应文档 | `AGENTS.md` 同步触发矩阵 | **文档与实现漂移** |
+| **深层约束** | 保护区与单一事实源 | 严守模型/Prompt/阈值保护区；配置/命名/契约/职责/SVG 唯一定点维护 | `AGENTS.md` 铁律 + 同步触发矩阵 | **文档与配置漂移** |
 | **深层约束** | 行为回归验证 | 改逻辑或修缺陷须覆盖离线行为单测，断言外部契约而非内部私有状态 | `tests/` + `unittest` | **CI 拦截 / 回归失守** |
 
 ---
@@ -23,7 +41,7 @@
 
 1. **零普通注释红线**
    - 源码与配置文件禁止出现普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），由 [tools/check_no_comments.py](tools/check_no_comments.py) 在 CI 强制检查。
-   - **唯一放行项**：Python docstring（Google 风格 `Args` / `Returns`）、前端 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 指令以及 `.sh` 首行 shebang（`#!...`）。
+   - **唯一放行项**：Python docstring（Google 风格 `Args` / `Returns`，禁用于函数体内充当过程注释）、前端公开导出接口与组件 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 指令以及 `.sh` 首行 shebang（`#!...`）。
 2. **文档结构、文件清单与 SVG 规范机械同步**
    - 由 [tools/check_docs.py](tools/check_docs.py) 在 CI 强制检查：
      - 全部 14 个受管目录（`core/`、`modules/` 及其 5 个子模块、`rules/`、`evaluation/`、`web/`、`frontend/`、`tools/`、`tests/`、`assets/`）必须存在 `README.md` 且在根 [README.md](README.md) 导航表中可直达；
@@ -35,9 +53,9 @@
 3. **代码质量与构建门禁**
    - Python：`python -m compileall -q main.py core modules evaluation rules web tools tests` 与 `ruff check .`（配置见 [pyproject.toml](pyproject.toml)）。
    - 前端：CI 运行 `npm run lint` 与 `npm run build`（`vue-tsc -b && vite build`）；提交前推荐本地补充 `npx prettier --check 'src/**/*.{ts,vue}'`。
-4. **提交格式与 PR 同步提醒**
+4. **提交格式与实时同步核对**
    - 提交信息遵循 [commitlint.config.mjs](commitlint.config.mjs)（`type(scope): subject`，`subject` 使用祈使句简体中文且不加句号）。
-   - Pull Request 阶段自动运行 `python tools/check_docs.py --pr-diff <base> <head>` 输出非阻断同步提醒。
+   - 本地交付前运行 `python3 tools/check_docs.py --working-tree`，PR 阶段运行 `python tools/check_docs.py --pr-diff <base> <head>` 检查源码改动是否遗漏对应 `README.md` 与 `API.md` 核对。
 
 ---
 
@@ -58,14 +76,14 @@
 - **语音时序不变量**：流式进度必须按已解码段结束时间上报（禁止用音频读取游标）；`process_transcribed_words()` 必须按关键词在句中的实际出现位置排序输出，否则 `NormalCommRule` 等状态机序判定失效。
 
 ### 2.3 单一事实源与生产安全红线
-- **配置与环境隔离**：全部运行参数以 [config.yaml](config.yaml) 为唯一源，代码只保留防 `KeyError` 兜底默认值；**严禁将个人本机绝对路径、密钥凭据、模型权重、`frontend/dist/` 或日志产物提交进版本库**。
+- **配置与环境隔离**：全部运行参数以 [config.yaml](config.yaml) 为唯一源，代码只保留防 `KeyError` 兜底默认值；**严禁向版本库提交新的个人本机绝对路径、密钥凭据、模型权重、`frontend/dist/` 或运行日志**，同时未获授权禁止改动既有 `config.yaml` 模型路径与阈值。
 - **多实例 Redis 隔离**：`/start` 与 `/reset` 会执行 `flushdb()`；多实例部署必须隔离 `--port` 与 `--redis-db`。
 - **命名与契约**：中英文映射与禁用缩写以 [命名规范.md](命名规范.md) 为唯一源；对外接口与消息结构以 [API.md](API.md) 为唯一源。
 - **原子落盘**：所有 JSON 产物必须通过 [core/base_storage.py](core/base_storage.py) 的 `write_json_atomic()` / `BaseStorage._save_json_atomic()` 落盘。
 
 ### 2.4 文档语义同步触发矩阵
 
-只要改动触及下表任一语义变化，**必须在同一次提交中同步更新对应文档**：
+只要改动触及下表任一语义变化，**必须在同一次修改中同步更新对应文档**：
 
 | 改动类型 | 必须同步更新的文档 |
 |---|---|
@@ -74,17 +92,9 @@
 | 增删或修改规程状态机、时间轴 / WS 同步语义、流式语音流水线 | 对应模块 `README.md`、[API.md](API.md) 及对应 SVG（`rules-lifecycle.svg` / `sync-and-timelines.svg` / `voice-pipeline.svg`） |
 | 新增或调整 `assets/*.svg` 图示 | [assets/README.md](assets/README.md) 与根 [README.md](README.md) |
 | 增删或修改 HTTP 路由、WS 消息字段、`EventTopic`、Redis 键、落盘 JSON 结构 | [API.md](API.md) + 生产方与消费方目录 `README.md` |
-| 新增、修改或废弃 [config.yaml](config.yaml) 配置项或默认值语义 | 根 [README.md](README.md) 配置索引 + 对应模块 `<dir>/README.md` |
+| 经明确授权新增、修改或废弃 [config.yaml](config.yaml) 配置项或默认值语义 | 根 [README.md](README.md) 配置索引 + 对应模块 `<dir>/README.md` |
 | 新增核心概念词或调整变量命名规范 | [命名规范.md](命名规范.md) |
 | 修改单元测试覆盖范围、CI 门禁步骤或工具脚本 CLI 参数 | [tests/README.md](tests/README.md)、[tools/README.md](tools/README.md)、根 [README.md](README.md) |
-
-### 2.5 行为回归与防耦合测试原则
-- 改动核心算法、状态机、存储格式或门禁工具时，同步补充或更新 `tests/` 离线单元测试。
-- 测试应通过**公开方法、发布事件或落盘 JSON** 验证行为契约，避免对内部私有属性做易碎断言，也不得通过删除用例或放宽断言掩盖实现问题。
-
-### 2.6 AI Coding 执行纪律
-- **先读后改**：修改任意目录前，先阅读本文件（`AGENTS.md`）、目标目录 `README.md` 与实际源码，不凭记忆引用符号、路径或行为。
-- **核实再报**：最终回答只陈述本轮实际读过的文件和实际执行通过的命令输出；若本地缺少 GPU、权重、`ruff` 或 `node_modules` 导致部分检查未跑，必须如实标明检查范围与依赖条件。
 
 ---
 
@@ -93,6 +103,7 @@
 ```bash
 python3 tools/check_no_comments.py
 python3 tools/check_docs.py
+python3 tools/check_docs.py --working-tree
 python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
 ```

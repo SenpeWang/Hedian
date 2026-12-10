@@ -140,6 +140,30 @@ class TestCheckDocs(unittest.TestCase):
             cov_issues = check_docs.check_dir_file_coverage(tmp)
             self.assertIn("assets/README.md does not list SVG asset: unlisted.svg", cov_issues)
 
+    def test_working_tree_doc_sync_helper(self) -> None:
+        """工作区 porcelain 解析与本地文档同步提醒应准确覆盖重命名和未跟踪文件."""
+        porcelain = (
+            " M rules/normal_comm_rule.py\n"
+            "?? modules/voice/new_helper.py\n"
+            "R  web/old.py -> web/http_server.py\n"
+            ' M "命名规范.md"\n'
+        )
+        parsed = check_docs._parse_porcelain_paths(porcelain)
+        self.assertEqual(
+            parsed,
+            [
+                "rules/normal_comm_rule.py",
+                "modules/voice/new_helper.py",
+                "web/http_server.py",
+                "命名规范.md",
+            ],
+        )
+        reminders = check_docs.collect_doc_sync_warnings(parsed)
+        self.assertTrue(any("rules/README.md" in msg for msg in reminders))
+        self.assertTrue(any("modules/voice/README.md" in msg for msg in reminders))
+        self.assertTrue(any("web/README.md" in msg for msg in reminders))
+        self.assertTrue(any("API.md" in msg for msg in reminders))
+
 
 if __name__ == "__main__":
     unittest.main()
