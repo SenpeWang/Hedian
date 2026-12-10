@@ -26,14 +26,17 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装 ruff
-        run: pip install ruff
+      - name: 安装 ruff 与测试依赖
+        run: pip install ruff pyyaml numpy
 
       - name: 语法检查(compileall)
-        run: python -m compileall -q main.py core modules evaluation rules web tools
+        run: python -m compileall -q main.py core modules evaluation rules web tools tests
 
       - name: 禁止注释检查
         run: python tools/check_no_comments.py
+
+      - name: 单元测试(unittest)
+        run: python -m unittest discover -s tests -v
 
       - name: 代码规范检查(ruff)
         run: ruff check .
