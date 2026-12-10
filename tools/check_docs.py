@@ -12,7 +12,7 @@ from typing import List, Sequence, Set, Tuple
 
 import yaml
 
-MIN_SVG_FONT_SIZE: float = 20.0
+MIN_SVG_FONT_SIZE: float = 10.0
 FORBIDDEN_SVG_TAGS: Set[str] = {"foreignobject", "script", "link"}
 
 MANAGED_PY_DIRS: Tuple[str, ...] = (

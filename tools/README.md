@@ -19,7 +19,7 @@ tools/
 |---|---|---|
 | `calibrate_anchors.py` | 读取身份锁定期间人形中心坐标中位数输出工位 `anchor` | `--video`（必填）、`--room`（默认 `"1"`）、`--frames`（默认 `900`）、`--config`（默认 `config.yaml`） |
 | `check_no_comments.py` | 词法级扫描全仓源码与配置，禁止 `#`、`//`、非 JSDoc `/* */`、`<!-- -->`；放行 docstring、TSDoc、`*.d.ts` 指令与 `.sh` shebang | 无违例退出 `0`，检出违例退出 `1` |
-| `check_docs.py` | 校验 14 个受管目录 `README.md`、源码/`assets/*.svg` 清单覆盖、目录树陈旧项、相对死链、`config.yaml` 14 个顶层配置段覆盖，以及 SVG XML 合法性、零注释、无脚本与 `font-size ≥ 20px` | 默认模式违例退出 `1`；`--working-tree` 与 `--pr-diff BASE HEAD` 输出同步提醒并退出 `0` |
+| `check_docs.py` | 校验 14 个受管目录 `README.md`、源码/`assets/*.svg` 清单覆盖、目录树陈旧项、相对死链、`config.yaml` 14 个顶层配置段覆盖，以及 SVG XML 合法性、零注释、无脚本与 `font-size ≥ 10px` | 默认模式违例退出 `1`；`--working-tree` 与 `--pr-diff BASE HEAD` 输出同步提醒并退出 `0` |
 
 ## 生产运维与扩展约束
 

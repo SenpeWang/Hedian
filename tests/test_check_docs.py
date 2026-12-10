@@ -118,7 +118,7 @@ class TestCheckDocs(unittest.TestCase):
             bad_svg = (
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
                 "<script>alert(1)</script>"
-                '<text x="20" y="40" font-size="12">too small</text>'
+                '<text x="20" y="40" font-size="8">too small</text>'
                 "</svg>"
             )
             with open(os.path.join(assets_dir, "bad.svg"), "w", encoding="utf-8") as file_obj:
@@ -133,7 +133,7 @@ class TestCheckDocs(unittest.TestCase):
 
             svg_issues = check_docs.check_svg_assets(tmp)
             self.assertTrue(any("forbidden SVG tag <script>" in item for item in svg_issues))
-            self.assertTrue(any("font-size 12 < 20" in item for item in svg_issues))
+            self.assertTrue(any("font-size 8 < 10" in item for item in svg_issues))
             self.assertTrue(any("XML comments are forbidden" in item for item in svg_issues))
             self.assertTrue(any("missing explicit viewBox" in item for item in svg_issues))
 

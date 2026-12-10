@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 290" width="1200" height="290" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif">
   <defs>
     <linearGradient id="bannerBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0f172a" />
@@ -11,31 +11,35 @@
     </linearGradient>
   </defs>
 
-  <rect x="0" y="0" width="1200" height="260" rx="18" fill="url(#bannerBg)" stroke="#334155" stroke-width="1.5" />
+  <rect x="0" y="0" width="1200" height="290" rx="18" fill="url(#bannerBg)" stroke="#334155" stroke-width="1.5" />
 
   <g opacity="0.16" stroke="#38bdf8" fill="none">
-    <circle cx="1055" cy="125" r="96" stroke-width="1.8" />
-    <circle cx="1055" cy="125" r="62" stroke-width="1.6" stroke-dasharray="7 6" />
-    <circle cx="1055" cy="125" r="30" stroke-width="2" />
-    <line x1="935" y1="125" x2="1175" y2="125" stroke-width="1.2" />
-    <line x1="1055" y1="15" x2="1055" y2="235" stroke-width="1.2" />
+    <circle cx="1055" cy="128" r="102" stroke-width="1.8" />
+    <circle cx="1055" cy="128" r="68" stroke-width="1.6" stroke-dasharray="7 6" />
+    <circle cx="1055" cy="128" r="34" stroke-width="2" />
+    <line x1="930" y1="128" x2="1180" y2="128" stroke-width="1.2" />
+    <line x1="1055" y1="12" x2="1055" y2="244" stroke-width="1.2" />
   </g>
 
-  <text x="56" y="96" font-size="54" font-weight="700" fill="#f8fafc" letter-spacing="1">核电站监护制合规检测系统</text>
-  <rect x="56" y="114" width="660" height="4" rx="2" fill="url(#accentLine)" />
-  <text x="56" y="156" font-size="24" fill="#cbd5e1">双路音视频多模态实时合规检测与评估平台</text>
+  <text x="52" y="108" font-size="52" font-weight="700" fill="#f8fafc" letter-spacing="1">核电站监护制合规检测系统</text>
+  <rect x="52" y="126" width="660" height="4" rx="2" fill="url(#accentLine)" />
+  <text x="52" y="170" font-size="24" fill="#cbd5e1">双路视频感知 · 五大规程判定 · 流式语音对齐 · 大模型评估</text>
 
   <g font-size="22" font-weight="600">
-    <rect x="56" y="184" width="248" height="48" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5" />
-    <circle cx="84" cy="208" r="6" fill="#38bdf8" />
-    <text x="104" y="216" fill="#e0f2fe">多模态感知</text>
+    <rect x="52" y="204" width="256" height="50" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5" />
+    <circle cx="80" cy="229" r="6" fill="#38bdf8" />
+    <text x="100" y="237" fill="#e0f2fe">多模态感知</text>
 
-    <rect x="330" y="184" width="248" height="48" rx="12" fill="#1e293b" stroke="#f472b6" stroke-opacity="0.55" stroke-width="1.5" />
-    <circle cx="358" cy="208" r="6" fill="#f472b6" />
-    <text x="378" y="216" fill="#fce7f3">规程状态机</text>
+    <rect x="330" y="204" width="256" height="50" rx="12" fill="#1e293b" stroke="#f472b6" stroke-opacity="0.55" stroke-width="1.5" />
+    <circle cx="358" cy="229" r="6" fill="#f472b6" />
+    <text x="378" y="237" fill="#fce7f3">规程状态机</text>
 
-    <rect x="604" y="184" width="248" height="48" rx="12" fill="#1e293b" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.5" />
-    <circle cx="632" cy="208" r="6" fill="#a78bfa" />
-    <text x="652" y="216" fill="#ede9fe">大模型评估</text>
+    <rect x="608" y="204" width="256" height="50" rx="12" fill="#1e293b" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.5" />
+    <circle cx="636" cy="229" r="6" fill="#a78bfa" />
+    <text x="656" y="237" fill="#ede9fe">大模型评估</text>
+
+    <rect x="886" y="204" width="262" height="50" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.5" />
+    <circle cx="914" cy="229" r="6" fill="#fbbf24" />
+    <text x="934" y="237" fill="#fef3c7">实时可视化</text>
   </g>
 </svg>

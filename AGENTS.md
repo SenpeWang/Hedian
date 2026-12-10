@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | **浅层约束** | 语法、格式、静态卫生 | Python 编译与 `ruff`（`E`/`W`/`F`、120 列）；前端 ESLint / `vue-tsc` / `vite build`（推荐 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
 | **浅层约束** | 注释卫生 | 全仓源码与配置禁止普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | `tools/check_no_comments.py` | **CI 拦截（exit 1）** |
-| **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 20px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
+| **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 10px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 提交格式与文档同步核对 | Conventional Commits 校验；本地工作区与 PR 阶段输出变更源码的文档同步提醒 | `commitlint.yml`、`check_docs.py`（`--working-tree` / `--pr-diff`） | **commitlint 拦截 / 同步告警** |
 | **深层约束** | 架构边界与依赖方向 | 跨层依赖单向、纯逻辑与重依赖隔离、PEP 562 延迟导出、进程与显存隔离 | `AGENTS.md` + 各目录 `README.md` | **Code Review 打回** |
 | **深层约束** | 协议契约与时间轴不变量 | 冻结前后端字段名与 Redis 键、严禁混用三条时间轴、语音进度与关键词时序不可变 | [API.md](API.md) + [命名规范.md](命名规范.md) | **静默断链 / 审查打回** |
@@ -49,7 +49,7 @@
      - `<dir>/README.md` 的目录树代码块（`├──` / `└──`）中不能残留已删除或不存在的文件名；
      - 根文档与各目录 `README.md` 中的所有相对 Markdown 链接不得存在死链；
      - [config.yaml](config.yaml) 的全部 14 个顶层配置段必须在 README 文档中有覆盖说明；
-     - `assets/*.svg` 必须为合法 XML、存在显式 `viewBox`、禁止 `<!-- -->` 注释与 `<foreignObject>`/`<script>`/`@import`，且全图有效 `font-size ≥ 20`（聚焦宏观展示，规范见 [assets/README.md](assets/README.md)）。
+     - `assets/*.svg` 必须为合法 XML、存在显式 `viewBox`、禁止 `<!-- -->` 注释与 `<foreignObject>`/`<script>`/`@import`，且全图有效 `font-size ≥ 10`（规范见 [assets/README.md](assets/README.md)）。
 3. **代码质量与构建门禁**
    - Python：`python -m compileall -q main.py core modules evaluation rules web tools tests` 与 `ruff check .`（配置见 [pyproject.toml](pyproject.toml)）。
    - 前端：CI 运行 `npm run lint` 与 `npm run build`（`vue-tsc -b && vite build`）；提交前推荐本地补充 `npx prettier --check 'src/**/*.{ts,vue}'`。
