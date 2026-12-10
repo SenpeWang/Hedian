@@ -17,12 +17,12 @@ import logging
 from typing import Any, Dict, Optional
 
 from core.event_bus import EventBus, EventTopic
-from rules.rule_base import BaseRule
+from rules.rule_base import FlowRule
 
 logger = logging.getLogger("rules.supervision")
 
 
-class SupervisionRule(BaseRule):
+class SupervisionRule(FlowRule):
     """监护制度."""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -31,13 +31,7 @@ class SupervisionRule(BaseRule):
         Args:
             config: 制度配置字典，可为 None.
         """
-        self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
-
-        self._active = False
-        self._flow_id = 0
-        self._flow_counter = 0
-        self._flow_start_sec = 0
+        super().__init__(config)
         self._flow_start_source = ""
         self._target_role = None
 
@@ -104,13 +98,9 @@ class SupervisionRule(BaseRule):
         if self._active:
             return
 
-        self._active = True
         self._state = "REQUESTING"
-
         self._near_start_ts = -1.0
         self._far_start_ts = -1.0
-        self._flow_id = self._next_flow_id()
-        self._flow_start_sec = timestamp
         self._flow_start_source = source
         self._target_role = None
         self._operator_states = {}
@@ -122,19 +112,10 @@ class SupervisionRule(BaseRule):
             "finger_screen": False,
             "finger_file": False,
         }
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_STARTED,
-                {
-                    "flow_id": self._flow_id,
-                    "flow_type": "supervision",
-                    "flow_start_sec": timestamp,
-                    "start_source": source,
-                    "target_role": None,
-                },
-                timestamp=timestamp,
-            )
+        self._begin_flow(
+            timestamp,
+            {"start_source": source, "target_role": None},
+        )
 
         logger.info(
             f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s source={source}"
@@ -142,7 +123,7 @@ class SupervisionRule(BaseRule):
 
     def _close_flow(
         self, timestamp: float = 0, source: str = "unknown"
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """关闭监护流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -175,30 +156,22 @@ class SupervisionRule(BaseRule):
                 f"监护流程结束 @{timestamp:.1f}s: 监护员未到位（未监护）"
             )
 
-        flow = {
-            "flow_id": self._flow_id,
-            "flow_type": "supervision",
-            "flow_start_sec": self._flow_start_sec,
-            "flow_end_sec": timestamp,
-            "flow_continue_sec": round(timestamp - self._flow_start_sec, 2),
-            "start_source": self._flow_start_source,
-            "end_source": source,
-            "target_role": self._target_role,
-            "is_supervised": is_supervised,
-            "supervision_status": "已监护" if is_supervised else "未监护",
-            "content_checklist": dict(self._checklist),
-        }
+        closing_flow_id = self._flow_id
+        flow = self._finish_flow(
+            timestamp,
+            source=source,
+            extra={
+                "start_source": self._flow_start_source,
+                "target_role": self._target_role,
+                "is_supervised": is_supervised,
+                "supervision_status": "已监护" if is_supervised else "未监护",
+                "content_checklist": dict(self._checklist),
+            },
+        )
 
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
-            )
+        logger.info(f"流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s")
 
-        logger.info(f"流程结束 flow_id={self._flow_id} @{timestamp:.1f}s")
-
-        self._active = False
         self._state = "IDLE"
-        self._flow_id = 0
         self._target_role = None
         self._near_start_ts = -1.0
         self._far_start_ts = -1.0

@@ -12,12 +12,12 @@ import logging
 from typing import Any, Dict, Optional
 
 from core.event_bus import EventBus, EventTopic
-from rules.rule_base import BaseRule
+from rules.rule_base import FlowRule
 
 logger = logging.getLogger("rules.self_ticket")
 
 
-class SelfTicketRule(BaseRule):
+class SelfTicketRule(FlowRule):
     """自唱票制度."""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -26,13 +26,7 @@ class SelfTicketRule(BaseRule):
         Args:
             config: 制度配置字典，可为 None.
         """
-        self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
-
-        self._active = False
-        self._flow_id = 0
-        self._flow_counter = 0
-        self._flow_start_sec = 0
+        super().__init__(config)
         self._device_code = ""
 
         self._code_read = False
@@ -66,25 +60,11 @@ class SelfTicketRule(BaseRule):
         if self._active:
             self._close_flow(timestamp, source="new_ticket")
 
-        self._active = True
-        self._flow_id = self._next_flow_id()
-        self._flow_start_sec = timestamp
         self._device_code = device_code
         self._code_read = False
         self._operation_executed = False
         self._confirm_closed = False
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_STARTED,
-                {
-                    "flow_id": self._flow_id,
-                    "flow_type": "self_ticket",
-                    "flow_start_sec": timestamp,
-                    "device_code": device_code,
-                },
-                timestamp=timestamp,
-            )
+        self._begin_flow(timestamp, {"device_code": device_code})
 
         logger.info(
             f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s 设备={device_code}"
@@ -92,7 +72,7 @@ class SelfTicketRule(BaseRule):
 
     def _close_flow(
         self, timestamp: float = 0, source: str = "unknown"
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """关闭自唱票流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -105,28 +85,20 @@ class SelfTicketRule(BaseRule):
         if not self._active:
             return None
 
-        flow = {
-            "flow_id": self._flow_id,
-            "flow_type": "self_ticket",
-            "flow_start_sec": self._flow_start_sec,
-            "flow_end_sec": timestamp,
-            "flow_continue_sec": round(timestamp - self._flow_start_sec, 2),
-            "end_source": source,
-            "device_code": self._device_code,
-            "code_read": self._code_read,
-            "operation_executed": self._operation_executed,
-            "confirm_closed": self._confirm_closed,
-        }
+        closing_flow_id = self._flow_id
+        flow = self._finish_flow(
+            timestamp,
+            source=source,
+            extra={
+                "device_code": self._device_code,
+                "code_read": self._code_read,
+                "operation_executed": self._operation_executed,
+                "confirm_closed": self._confirm_closed,
+            },
+        )
 
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
-            )
+        logger.info(f"流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s")
 
-        logger.info(f"流程结束 flow_id={self._flow_id} @{timestamp:.1f}s")
-
-        self._active = False
-        self._flow_id = 0
         self._device_code = ""
 
         return flow

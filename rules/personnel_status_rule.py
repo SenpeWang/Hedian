@@ -10,11 +10,11 @@
    即记一条离岗违规，返岗时回填实际时长。
 """
 
-import json
 import logging
 import os
 from typing import Any, Dict, List, Optional
 
+from core.base_storage import write_json_atomic
 from core.event_bus import EventBus, EventTopic
 from rules.rule_base import BaseRule
 
@@ -86,33 +86,52 @@ class PersonnelStatusRule(BaseRule):
         """
         return True
 
+    def _close_no_people_window(
+        self, end_ts: float, context_label: str, log_short: bool = False
+    ) -> None:
+        """结算一段无人值守时间窗, 达到阈值时追加违规记录.
+
+        Args:
+            end_ts: 窗口结束时间（秒）.
+            context_label: 日志上下文标识（如 PeopleCount / PeopleCount/Finalize）.
+            log_short: 未达阈值时是否记录提示日志.
+        """
+        if self._no_people_start_ts is None:
+            return
+        duration_sec = end_ts - self._no_people_start_ts
+        if duration_sec >= self._no_people_sec:
+            description = (
+                f"警报：主控室无人值守（人员少于1人）持续超过"
+                f"{self._no_people_sec:g}S（实际持续 {duration_sec:.1f}秒）"
+            )
+            logger.warning(
+                f"人员状态违规 ({context_label}): {description} @{end_ts:.1f}s"
+            )
+            violation = {
+                "localSec": self._no_people_start_ts,
+                "event": "NO_OPERATOR_VIOLATION",
+                "count": 0,
+                "duration": round(duration_sec, 2),
+                "source": "tracker",
+                "description": description,
+            }
+            self._violations.append(violation)
+        elif log_short:
+            logger.info(
+                f"人员状态监控: 无人值守时长仅 {duration_sec:.1f}秒，"
+                f"未达 {self._no_people_sec:g}S 阈值，不作记录"
+            )
+        self._no_people_start_ts = None
+
     def finalize(self) -> Optional[Dict[str, Any]]:
         """收尾：检查未结束的无人值守状态是否超过告警阈值.
 
         Returns:
             无返回内容，违规记录直接追加到 _violations.
         """
-        if self._no_people_start_ts is not None:
-            duration_sec = self._last_event_ts - self._no_people_start_ts
-            if duration_sec >= self._no_people_sec:
-                description = (
-                    f"警报：主控室无人值守（人员少于1人）持续超过"
-                    f"{self._no_people_sec:g}S（实际持续 {duration_sec:.1f}秒）"
-                )
-                logger.warning(
-                    f"人员状态违规 (PeopleCount/Finalize): {description} "
-                    f"@{self._last_event_ts:.1f}s"
-                )
-                violation = {
-                    "localSec": self._no_people_start_ts,
-                    "event": "NO_OPERATOR_VIOLATION",
-                    "count": 0,
-                    "duration": round(duration_sec, 2),
-                    "source": "tracker",
-                    "description": description,
-                }
-                self._violations.append(violation)
-            self._no_people_start_ts = None
+        self._close_no_people_window(
+            self._last_event_ts, context_label="PeopleCount/Finalize"
+        )
 
         for identity, violation in list(self._open_violation.items()):
             start = self._away_start.get(identity)
@@ -182,32 +201,10 @@ class PersonnelStatusRule(BaseRule):
                 logger.info(
                     f"人员状态监控: 开始记录无人值守状态计时 @{timestamp:.1f}s"
                 )
-        else:
-            duration_sec = timestamp - self._no_people_start_ts
-            if duration_sec >= self._no_people_sec:
-                description = (
-                    f"警报：主控室无人值守（人员少于1人）持续超过"
-                    f"{self._no_people_sec:g}S（实际持续 {duration_sec:.1f}秒）"
-                )
-                logger.warning(
-                    f"人员状态违规 (PeopleCount): {description} @{timestamp:.1f}s"
-                )
-
-                violation = {
-                    "localSec": self._no_people_start_ts,
-                    "event": "NO_OPERATOR_VIOLATION",
-                    "count": 0,
-                    "duration": round(duration_sec, 2),
-                    "source": "tracker",
-                    "description": description,
-                }
-                self._violations.append(violation)
-            else:
-                logger.info(
-                    f"人员状态监控: 无人值守时长仅 {duration_sec:.1f}秒，"
-                    f"未达 {self._no_people_sec:g}S 阈值，不作记录"
-                )
-            self._no_people_start_ts = None
+        elif self._no_people_start_ts is not None:
+            self._close_no_people_window(
+                timestamp, context_label="PeopleCount", log_short=True
+            )
 
     def _on_identity_away(self, event: Dict[str, Any]) -> None:
         """处理身份模块发布的工位离岗事件（IDENTITY_AWAY）.
@@ -283,8 +280,7 @@ class PersonnelStatusRule(BaseRule):
                 },
                 "violations": self._violations,
             }
-            with open(path, "w", encoding="utf-8") as file_obj:
-                json.dump(payload, file_obj, ensure_ascii=False, indent=2)
+            write_json_atomic(path, payload)
             logger.info(f"保存 {len(self._violations)} 条违规到 {path}")
         except Exception as error:
             logger.error(f"保存人员状态违规失败: {error}", exc_info=True)

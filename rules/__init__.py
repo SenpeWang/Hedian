@@ -10,7 +10,7 @@
 所有制度继承 BaseRule，实现统一接口，并由 RuleRegistry 动态发现注册。
 """
 
-from rules.rule_base import BaseRule, RuleRegistry
+from rules.rule_base import BaseRule, FlowRule, RuleRegistry
 from rules.supervision_rule import SupervisionRule
 from rules.self_ticket_rule import SelfTicketRule
 from rules.personnel_status_rule import PersonnelStatusRule
@@ -20,6 +20,7 @@ from rules.flow_recorder import FlowEventRecorder
 
 __all__ = [
     "BaseRule",
+    "FlowRule",
     "RuleRegistry",
     "SupervisionRule",
     "SelfTicketRule",

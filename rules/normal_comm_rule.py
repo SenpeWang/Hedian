@@ -24,7 +24,7 @@ import threading
 from typing import Any, Dict, Optional
 
 from core.event_bus import EventBus, EventTopic
-from rules.rule_base import BaseRule
+from rules.rule_base import FlowRule
 
 logger = logging.getLogger("rules.normal_comm")
 
@@ -33,7 +33,7 @@ START_WINDOW_SEC = 3.0
 MAX_FLOW_SEC = 50.0
 
 
-class NormalCommRule(BaseRule):
+class NormalCommRule(FlowRule):
     """普通沟通流程."""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -42,13 +42,7 @@ class NormalCommRule(BaseRule):
         Args:
             config: 制度配置字典，可为 None.
         """
-        self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
-
-        self._active = False
-        self._flow_id = 0
-        self._flow_counter = 0
-        self._flow_start_sec = 0.0
+        super().__init__(config)
         self._flow_start_source = ""
 
         self._last_post_word_ts = -999.0
@@ -82,24 +76,9 @@ class NormalCommRule(BaseRule):
         if self._active:
             return
 
-        self._active = True
-        self._flow_counter += 1
-        self._flow_id = self._flow_counter
-        self._flow_start_sec = timestamp
         self._flow_start_source = source
         self._last_post_word_ts = -999.0
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_STARTED,
-                {
-                    "flow_id": self._flow_id,
-                    "flow_type": "normal_comm",
-                    "flow_start_sec": timestamp,
-                    "start_source": source,
-                },
-                timestamp=timestamp,
-            )
+        self._begin_flow(timestamp, {"start_source": source})
 
         logger.info(
             f"普通沟通流程开始 flow_id={self._flow_id} @{timestamp:.1f}s "
@@ -119,41 +98,35 @@ class NormalCommRule(BaseRule):
             return
         self._close_flow(self._flow_start_sec + MAX_FLOW_SEC, source="timeout")
 
-    def _close_flow(self, timestamp: float, source: str) -> None:
+    def _close_flow(
+        self, timestamp: float, source: str
+    ) -> Optional[Dict[str, Any]]:
         """关闭普通沟通流程并发布 FLOW_ENDED 事件.
 
         Args:
             timestamp: 流程结束时间（秒）.
             source: 结束来源（recv_ack=识别到收到 / new_comm=被新的普通沟通顶掉 /
                 timeout=超过 MAX_FLOW_SEC）.
+
+        Returns:
+            流程事件字典; 无活跃流程时返回 None.
         """
         if not self._active:
-            return
+            return None
 
         self._cancel_timer()
-
-        flow = {
-            "flow_id": self._flow_id,
-            "flow_type": "normal_comm",
-            "flow_start_sec": self._flow_start_sec,
-            "flow_end_sec": timestamp,
-            "flow_continue_sec": round(timestamp - self._flow_start_sec, 2),
-            "start_source": self._flow_start_source,
-            "end_source": source,
-        }
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
-            )
-
-        logger.info(
-            f"普通沟通流程结束 flow_id={self._flow_id} @{timestamp:.1f}s "
-            f"持续 {flow['flow_continue_sec']}s source={source}"
+        closing_flow_id = self._flow_id
+        flow = self._finish_flow(
+            timestamp,
+            source=source,
+            extra={"start_source": self._flow_start_source},
         )
 
-        self._active = False
-        self._flow_id = 0
+        logger.info(
+            f"普通沟通流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s "
+            f"持续 {flow['flow_continue_sec']}s source={source}"
+        )
+        return flow
 
     def _cancel_timer(self) -> None:
         """取消未触发的超时计时器."""

@@ -14,12 +14,12 @@ import logging
 from typing import Any, Dict, Optional
 
 from core.event_bus import EventBus, EventTopic
-from rules.rule_base import BaseRule
+from rules.rule_base import FlowRule
 
 logger = logging.getLogger("rules.info_notice")
 
 
-class InfoNoticeRule(BaseRule):
+class InfoNoticeRule(FlowRule):
     """信息通报制度."""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -28,14 +28,7 @@ class InfoNoticeRule(BaseRule):
         Args:
             config: 制度配置字典，可为 None.
         """
-        self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
-
-        self._active = False
-        self._flow_id = 0
-        self._flow_counter = 0
-        self._flow_start_sec = 0
-
+        super().__init__(config)
         self._last_hand_raise_ts = -999.0
 
         self._checklist = {
@@ -74,10 +67,6 @@ class InfoNoticeRule(BaseRule):
             timestamp: 流程开始时间（秒）.
             source: 流程触发来源（如 voice）.
         """
-        self._active = True
-        self._flow_id = self._next_flow_id()
-        self._flow_start_sec = timestamp
-
         has_hand_raise = 0 <= (timestamp - self._last_hand_raise_ts) <= 5.0
 
         self._checklist = {
@@ -87,18 +76,7 @@ class InfoNoticeRule(BaseRule):
             "shout_finished": False,
             "received_acknowledged": False,
         }
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_STARTED,
-                {
-                    "flow_id": self._flow_id,
-                    "flow_type": "info_notice",
-                    "flow_start_sec": timestamp,
-                    "start_source": source,
-                },
-                timestamp=timestamp,
-            )
+        self._begin_flow(timestamp, {"start_source": source})
 
         logger.info(
             f"信息通报流程开始 flow_id={self._flow_id} @{timestamp:.1f}s "
@@ -107,7 +85,7 @@ class InfoNoticeRule(BaseRule):
 
     def _close_flow(
         self, timestamp: float = 0, source: str = "unknown"
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """关闭信息通报流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -120,28 +98,18 @@ class InfoNoticeRule(BaseRule):
         if not self._active:
             return None
 
-        flow = {
-            "flow_id": self._flow_id,
-            "flow_type": "info_notice",
-            "flow_start_sec": self._flow_start_sec,
-            "flow_end_sec": timestamp,
-            "flow_continue_sec": round(timestamp - self._flow_start_sec, 2),
-            "end_source": source,
-            "content_checklist": dict(self._checklist),
-        }
-
-        if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
-            )
+        closing_flow_id = self._flow_id
+        flow = self._finish_flow(
+            timestamp,
+            source=source,
+            extra={"content_checklist": dict(self._checklist)},
+        )
 
         logger.info(
-            f"信息通报流程结束 flow_id={self._flow_id} "
+            f"信息通报流程结束 flow_id={closing_flow_id} "
             f"@{timestamp:.1f}s source={source}"
         )
 
-        self._active = False
-        self._flow_id = 0
         self._last_hand_raise_ts = -999.0
 
         return flow

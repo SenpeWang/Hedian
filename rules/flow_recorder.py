@@ -8,12 +8,12 @@
 规则层（rules）负责流程识别，因此流程记录也归属 rules 层。
 """
 
-import json
 import logging
 import os
 import threading
 from typing import Any, Dict, List, Optional
 
+from core.base_storage import write_json_atomic
 from core.event_bus import EventBus, EventTopic
 
 logger = logging.getLogger("rules.flow_recorder")
@@ -144,8 +144,7 @@ class FlowEventRecorder:
             rules_dir = os.path.join(result_dir, "rules")
             os.makedirs(rules_dir, exist_ok=True)
             path = os.path.join(rules_dir, "flow_events.json")
-            with open(path, "w", encoding="utf-8") as file_obj:
-                json.dump(flows, file_obj, ensure_ascii=False, indent=2)
+            write_json_atomic(path, flows)
             logger.info(f"保存 {len(flows)} 个流程事件到 {path}")
         except Exception as error:
             logger.error(f"保存流程事件失败: {error}", exc_info=True)

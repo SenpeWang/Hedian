@@ -80,6 +80,98 @@ class BaseRule(ABC):
         pass
 
 
+class FlowRule(BaseRule):
+    """流程类制度基类, 统一管理 FLOW_STARTED / FLOW_ENDED 生命周期与状态字段."""
+
+    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """初始化流程状态.
+
+        Args:
+            config: 制度配置字典, 可为 None.
+        """
+        self._config = config or {}
+        self._event_bus: Optional[EventBus] = None
+        self._active = False
+        self._flow_id = 0
+        self._flow_counter = 0
+        self._flow_start_sec: float = 0.0
+
+    def _begin_flow(
+        self,
+        timestamp: float,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> int:
+        """激活流程并发布 FLOW_STARTED 事件.
+
+        Args:
+            timestamp: 流程开始时间（秒）.
+            extra: 附加到 FLOW_STARTED 载荷的制度专属字段.
+
+        Returns:
+            新分配的流程 ID.
+        """
+        from core.event_bus import EventTopic
+
+        self._active = True
+        self._flow_id = self._next_flow_id()
+        self._flow_start_sec = timestamp
+
+        payload: Dict[str, Any] = {
+            "flow_id": self._flow_id,
+            "flow_type": self.name(),
+            "flow_start_sec": timestamp,
+        }
+        if extra:
+            payload.update(extra)
+
+        if self._event_bus:
+            self._event_bus.publish(
+                EventTopic.FLOW_STARTED, payload, timestamp=timestamp
+            )
+        return self._flow_id
+
+    def _finish_flow(
+        self,
+        timestamp: float,
+        source: str = "unknown",
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """结束当前流程、发布 FLOW_ENDED 事件并重置活跃标记.
+
+        Args:
+            timestamp: 流程结束时间（秒）.
+            source: 结束来源标识.
+            extra: 附加到 FLOW_ENDED 载荷的制度专属字段.
+
+        Returns:
+            构建好的流程字典; 无活跃流程时返回 None.
+        """
+        from core.event_bus import EventTopic
+
+        if not self._active:
+            return None
+
+        flow: Dict[str, Any] = {
+            "flow_id": self._flow_id,
+            "flow_type": self.name(),
+            "flow_start_sec": self._flow_start_sec,
+            "flow_end_sec": timestamp,
+            "flow_continue_sec": round(timestamp - self._flow_start_sec, 2),
+            "end_source": source,
+        }
+        if extra:
+            flow.update(extra)
+
+        if self._event_bus:
+            self._event_bus.publish(
+                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
+            )
+
+        self._active = False
+        self._flow_id = 0
+        return flow
+
+
 class RuleRegistry:
     """制度注册表 — 自动发现并管理所有制度."""
 
@@ -109,7 +201,7 @@ class RuleRegistry:
             params_map = ((config or {}).get("rules") or {}).get("params") or {}
 
             for _, name, is_pkg in pkgutil.iter_modules([package_path]):
-                if name in ("base",):
+                if name in ("rule_base", "flow_recorder"):
                     continue
                 try:
                     module = importlib.import_module(f"rules.{name}")
