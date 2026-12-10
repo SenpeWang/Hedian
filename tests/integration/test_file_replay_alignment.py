@@ -18,9 +18,6 @@ from tests.helpers import (
     ensure_redis_stub,
 )
 
-ensure_redis_stub()
-from core.event_bus import EventTopic
-
 
 class TestFileReplayAlignmentIntegration(unittest.TestCase):
     """读取多模态 JSON 文件回放：验证跨源异步对齐水位、规程落盘与 WS 全量投递."""
@@ -29,11 +26,13 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
     def setUpClass(cls) -> None:
         ensure_redis_stub()
         ensure_fastapi_stub()
+        from core.event_bus import EventTopic
         from core.inference_sync import InferenceSync
         from rules.flow_recorder import FlowEventRecorder
         from rules.rule_base import RuleRegistry
         from web.ws_handler import WSHandler
 
+        cls.EventTopic = EventTopic
         cls.InferenceSync = InferenceSync
         cls.FlowEventRecorder = FlowEventRecorder
         cls.RuleRegistry = RuleRegistry
@@ -184,7 +183,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
 
                 for item in [r for r in voice_records if r["localSec"] <= 11.0]:
                     bus.publish(
-                        EventTopic.VOICE_KEY_MOMENT,
+                        self.EventTopic.VOICE_KEY_MOMENT,
                         item,
                         timestamp=item["localSec"],
                     )
@@ -209,13 +208,13 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         {"localSec": item["localSec"], "data": item},
                     )
                     bus.publish(
-                        EventTopic.BEHAVIOR_HAND_RAISED,
+                        self.EventTopic.BEHAVIOR_HAND_RAISED,
                         item,
                         timestamp=item["localSec"],
                     )
                 for item in [r for r in voice_records if 11.0 < r["localSec"] <= 22.0]:
                     bus.publish(
-                        EventTopic.VOICE_KEY_MOMENT,
+                        self.EventTopic.VOICE_KEY_MOMENT,
                         item,
                         timestamp=item["localSec"],
                     )
@@ -226,7 +225,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                             {"localSec": item["localSec"], "data": item},
                         )
                         bus.publish(
-                            EventTopic.GAZE_ATTENTION,
+                            self.EventTopic.GAZE_ATTENTION,
                             item,
                             timestamp=item["localSec"],
                         )
@@ -236,7 +235,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         {"localSec": item["localSec"], "data": item},
                     )
                     bus.publish(
-                        EventTopic.TRACKER_HEADCOUNT,
+                        self.EventTopic.TRACKER_HEADCOUNT,
                         item,
                         timestamp=item["localSec"],
                     )
@@ -248,7 +247,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
 
                 for item in [r for r in voice_records if r["localSec"] > 22.0]:
                     bus.publish(
-                        EventTopic.VOICE_KEY_MOMENT,
+                        self.EventTopic.VOICE_KEY_MOMENT,
                         item,
                         timestamp=item["localSec"],
                     )
@@ -258,7 +257,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         {"localSec": item["localSec"], "data": item},
                     )
                     bus.publish(
-                        EventTopic.GAZE_ALERT,
+                        self.EventTopic.GAZE_ALERT,
                         item,
                         timestamp=item["localSec"],
                     )
