@@ -33,13 +33,15 @@ class TestCheckNoComments(unittest.TestCase):
         bad_vue = "<template><!-- bad --><div/></template><script>const x = 1 // bad\n</script><style>/* bad */</style>"
         self.assertEqual(len(cnc.check_vue(bad_vue)), 3)
 
-    def test_yaml_toml_and_line_hash(self) -> None:
-        """YAML（含 block scalar）、TOML 与行式配置文件检查."""
+    def test_yaml_toml_shell_and_line_hash(self) -> None:
+        """YAML（含 block scalar）、TOML、Shell 与行式配置文件检查."""
         self.assertTrue(cnc.check_yaml("a: 1 # bad\n"))
         self.assertTrue(cnc.check_yaml("run: |\n  # shell bad\n  echo ok\n"))
         self.assertFalse(cnc.check_yaml('url: "http://example.com#frag"\n'))
         self.assertTrue(cnc.check_toml('a = "1" # bad\n'))
         self.assertFalse(cnc.check_toml('a = "1 # ok"\n'))
+        self.assertFalse(cnc.check_shell_script("#!/usr/bin/env bash\nset -e\n"))
+        self.assertTrue(cnc.check_shell_script("#!/usr/bin/env bash\n# bad\nset -e\n"))
         self.assertTrue(cnc.check_line_hash("torch==2.6.0 # bad\n", allow_inline=True))
         self.assertTrue(cnc.check_line_hash("# bad\n*.pyc\n", allow_inline=False))
 

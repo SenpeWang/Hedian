@@ -22,9 +22,14 @@ def write_json_atomic(output_path: str, data: Any, indent: int = 2) -> None:
         indent: JSON 缩进空格数.
     """
     temp_path = f"{output_path}.tmp"
-    with open(temp_path, "w", encoding="utf-8") as file_obj:
-        json.dump(data, file_obj, ensure_ascii=False, indent=indent)
-    os.replace(temp_path, str(output_path))
+    try:
+        with open(temp_path, "w", encoding="utf-8") as file_obj:
+            json.dump(data, file_obj, ensure_ascii=False, indent=indent)
+        os.replace(temp_path, str(output_path))
+    except Exception:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        raise
 
 
 class BaseStorage:

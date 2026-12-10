@@ -20,14 +20,14 @@ def point_in_polygon(point: Point, polygon: Polygon) -> bool:
     """
     if polygon is None or len(polygon) < 3:
         return False
-    x, y = point
+    point_x, point_y = point
     inside = False
     vertex_count = len(polygon)
     for idx in range(vertex_count):
         x1, y1 = polygon[idx]
         x2, y2 = polygon[(idx + 1) % vertex_count]
-        if (y1 > y) != (y2 > y):
-            x_cross = (x2 - x1) * (y - y1) / (y2 - y1) + x1
-            if x < x_cross:
+        if (y1 > point_y) != (y2 > point_y):
+            x_cross = (x2 - x1) * (point_y - y1) / (y2 - y1) + x1
+            if point_x < x_cross:
                 inside = not inside
     return inside

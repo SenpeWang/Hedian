@@ -63,7 +63,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
         List of `(line, kind, snippet)` tuples.
     """
     violations: List[Violation] = []
-    n = len(text)
+    length = len(text)
     i = 0
     line = 1
     brace_stack: List[dict] = []
@@ -94,10 +94,10 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
             return False
         return ch in "(=[!,;:?{+-*/%&|^~<>"
 
-    while i < n:
+    while i < length:
         ch = text[i]
         if brace_stack and brace_stack[-1]["mode"] == "tpl":
-            if ch == "\\" and i + 1 < n:
+            if ch == "\\" and i + 1 < length:
                 line += text[i : i + 2].count("\n")
                 i += 2
                 continue
@@ -106,7 +106,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
                 i += 1
                 expect_regex = False
                 continue
-            if ch == "$" and i + 1 < n and text[i + 1] == "{":
+            if ch == "$" and i + 1 < length and text[i + 1] == "{":
                 brace_stack.append({"mode": "expr", "depth": 1})
                 i += 2
                 expect_regex = True
@@ -123,13 +123,13 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
             continue
 
         if ch in ("'", '"'):
-            q = ch
+            quote_char = ch
             i += 1
-            while i < n:
-                if text[i] == "\\" and i + 1 < n:
+            while i < length:
+                if text[i] == "\\" and i + 1 < length:
                     line += text[i : i + 2].count("\n")
                     i += 2
-                elif text[i] == q:
+                elif text[i] == quote_char:
                     i += 1
                     break
                 else:
@@ -144,11 +144,11 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
             i += 1
             continue
 
-        if ch == "/" and i + 1 < n:
+        if ch == "/" and i + 1 < length:
             nxt = text[i + 1]
             if nxt == "/":
                 end = text.find("\n", i)
-                end_idx = n if end == -1 else end
+                end_idx = length if end == -1 else end
                 comment_text = text[i:end_idx]
                 if not (is_dts and comment_text.startswith("/// <reference ")):
                     violations.append((line, "js-line-comment", _snippet(comment_text)))
@@ -156,7 +156,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
                 continue
             if nxt == "*":
                 end = text.find("*/", i + 2)
-                end_idx = n if end == -1 else end + 2
+                end_idx = length if end == -1 else end + 2
                 block = text[i:end_idx]
                 if not (block.startswith("/**") and block != "/**/"):
                     violations.append((line, "js-block-comment", _snippet(block)))
@@ -166,9 +166,9 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
             if expect_regex:
                 i += 1
                 in_cls = False
-                while i < n:
+                while i < length:
                     rc = text[i]
-                    if rc == "\\" and i + 1 < n:
+                    if rc == "\\" and i + 1 < length:
                         i += 2
                     elif rc == "[":
                         in_cls = True
@@ -178,11 +178,10 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
                         i += 1
                     elif rc == "/" and not in_cls:
                         i += 1
-                        while i < n and text[i].isalpha():
+                        while i < length and text[i].isalpha():
                             i += 1
                         break
                     elif rc == "\n":
-                        line += 1
                         break
                     else:
                         i += 1
@@ -206,7 +205,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
 
         if ch.isalpha() or ch in "_$":
             j = i + 1
-            while j < n and (text[j].isalnum() or text[j] in "_$"):
+            while j < length and (text[j].isalnum() or text[j] in "_$"):
                 j += 1
             ident = text[i:j]
             expect_regex = update_expect_regex("", ident)
@@ -215,7 +214,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
 
         if ch.isdigit():
             j = i + 1
-            while j < n and (text[j].isalnum() or text[j] in "._"):
+            while j < length and (text[j].isalnum() or text[j] in "._"):
                 j += 1
             expect_regex = False
             i = j
@@ -241,19 +240,19 @@ def check_css(text: str, base_line: int = 1) -> List[Violation]:
         List of `(line, kind, snippet)` tuples.
     """
     violations: List[Violation] = []
-    n = len(text)
+    length = len(text)
     i = 0
     line = base_line
-    while i < n:
+    while i < length:
         ch = text[i]
         if ch in ("'", '"'):
-            q = ch
+            quote_char = ch
             i += 1
-            while i < n:
-                if text[i] == "\\" and i + 1 < n:
+            while i < length:
+                if text[i] == "\\" and i + 1 < length:
                     line += text[i : i + 2].count("\n")
                     i += 2
-                elif text[i] == q:
+                elif text[i] == quote_char:
                     i += 1
                     break
                 else:
@@ -261,9 +260,9 @@ def check_css(text: str, base_line: int = 1) -> List[Violation]:
                         line += 1
                     i += 1
             continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+        if ch == "/" and i + 1 < length and text[i + 1] == "*":
             end = text.find("*/", i + 2)
-            end_idx = n if end == -1 else end + 2
+            end_idx = length if end == -1 else end + 2
             block = text[i:end_idx]
             violations.append((line, "css-comment", _snippet(block)))
             line += block.count("\n")
@@ -398,17 +397,17 @@ def check_toml(text: str) -> List[Violation]:
         List of `(line, kind, snippet)` tuples.
     """
     violations: List[Violation] = []
-    n = len(text)
+    length = len(text)
     i = 0
     line = 1
-    while i < n:
+    while i < length:
         ch = text[i]
         if ch in ("'", '"'):
             if text[i : i + 3] == ch * 3:
                 delim = ch * 3
                 i += 3
-                while i < n:
-                    if ch == '"' and text[i] == "\\" and i + 1 < n:
+                while i < length:
+                    if ch == '"' and text[i] == "\\" and i + 1 < length:
                         line += text[i : i + 2].count("\n")
                         i += 2
                     elif text[i : i + 3] == delim:
@@ -419,12 +418,12 @@ def check_toml(text: str) -> List[Violation]:
                             line += 1
                         i += 1
             else:
-                q = ch
+                quote_char = ch
                 i += 1
-                while i < n:
-                    if q == '"' and text[i] == "\\" and i + 1 < n:
+                while i < length:
+                    if quote_char == '"' and text[i] == "\\" and i + 1 < length:
                         i += 2
-                    elif text[i] == q:
+                    elif text[i] == quote_char:
                         i += 1
                         break
                     elif text[i] == "\n":
@@ -437,7 +436,7 @@ def check_toml(text: str) -> List[Violation]:
 
         if ch == "#":
             end = text.find("\n", i)
-            end_idx = n if end == -1 else end
+            end_idx = length if end == -1 else end
             violations.append((line, "toml-comment", _snippet(text[i:end_idx])))
             i = end_idx
             continue
@@ -446,6 +445,25 @@ def check_toml(text: str) -> List[Violation]:
             line += 1
         i += 1
 
+    return violations
+
+
+def check_shell_script(text: str) -> List[Violation]:
+    """Return violations for `#` comments in shell scripts (allowing line-1 shebang).
+
+    Args:
+        text: Shell script content.
+
+    Returns:
+        List of `(line, kind, snippet)` tuples.
+    """
+    violations: List[Violation] = []
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.lstrip()
+        if lineno == 1 and stripped.startswith("#!"):
+            continue
+        if stripped.startswith("#"):
+            violations.append((lineno, "shell-comment", _snippet(stripped)))
     return violations
 
 
@@ -487,32 +505,35 @@ def check_file(path: str, rel_path: str) -> List[Violation]:
     ext = os.path.splitext(name)[1].lower()
 
     if ext == ".py":
-        with open(path, "rb") as f:
-            return check_python(f.read())
+        with open(path, "rb") as file_obj:
+            return check_python(file_obj.read())
     if ext in {".ts", ".js", ".mjs"}:
-        with open(path, "r", encoding="utf-8") as f:
-            return check_js_ts(f.read(), is_dts=name.endswith(".d.ts"))
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_js_ts(file_obj.read(), is_dts=name.endswith(".d.ts"))
     if ext == ".vue":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_vue(f.read())
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_vue(file_obj.read())
     if ext == ".css":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_css(f.read())
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_css(file_obj.read())
     if ext == ".html":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_html_comments(f.read())
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_html_comments(file_obj.read())
     if ext in {".yaml", ".yml"}:
-        with open(path, "r", encoding="utf-8") as f:
-            return check_yaml(f.read())
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_yaml(file_obj.read())
     if ext == ".toml":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_toml(f.read())
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_toml(file_obj.read())
+    if ext == ".sh":
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_shell_script(file_obj.read())
     if name == "requirements.txt":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_line_hash(f.read(), allow_inline=True)
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_line_hash(file_obj.read(), allow_inline=True)
     if name == ".gitignore":
-        with open(path, "r", encoding="utf-8") as f:
-            return check_line_hash(f.read(), allow_inline=False)
+        with open(path, "r", encoding="utf-8") as file_obj:
+            return check_line_hash(file_obj.read(), allow_inline=False)
     return []
 
 
@@ -526,7 +547,7 @@ def is_checked_file(filename: str) -> bool:
         True when the file extension or basename is covered.
     """
     ext = os.path.splitext(filename)[1].lower()
-    if ext in {".py", ".ts", ".js", ".mjs", ".vue", ".css", ".html", ".yaml", ".yml", ".toml"}:
+    if ext in {".py", ".ts", ".js", ".mjs", ".vue", ".css", ".html", ".yaml", ".yml", ".toml", ".sh"}:
         return True
     return filename in {"requirements.txt", ".gitignore"}
 
@@ -545,7 +566,7 @@ def main(root: str | None = None) -> int:
     total_violations = 0
 
     for dirpath, dirnames, filenames in os.walk(repo_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = sorted(dirname for dirname in dirnames if dirname not in SKIP_DIRS)
         for filename in sorted(filenames):
             if not is_checked_file(filename):
                 continue

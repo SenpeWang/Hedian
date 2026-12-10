@@ -37,15 +37,15 @@ def _make_pointing_landmarks(pinch: bool = False) -> np.ndarray:
     pts[7] = (0.0, 18.0)
     pts[8] = (0.0, 22.0)
 
-    for mcp, pip, dip, tip, x in (
+    for mcp, pip, dip, tip, finger_x in (
         (9, 10, 11, 12, 3.0),
         (13, 14, 15, 16, 6.0),
         (17, 18, 19, 20, 9.0),
     ):
-        pts[mcp] = (x, 10.0)
-        pts[pip] = (x, 14.0)
-        pts[dip] = (x, 10.0)
-        pts[tip] = (x, 7.0)
+        pts[mcp] = (finger_x, 10.0)
+        pts[pip] = (finger_x, 14.0)
+        pts[dip] = (finger_x, 10.0)
+        pts[tip] = (finger_x, 7.0)
     return pts
 
 

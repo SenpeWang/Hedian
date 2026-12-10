@@ -200,13 +200,16 @@ class RuleRegistry:
             package_path = os.path.dirname(package.__file__)
             params_map = ((config or {}).get("rules") or {}).get("params") or {}
 
-            for _, name, is_pkg in pkgutil.iter_modules([package_path]):
+            for _, name, _ in pkgutil.iter_modules([package_path]):
                 if name in ("rule_base", "flow_recorder"):
                     continue
                 try:
                     module = importlib.import_module(f"rules.{name}")
                     if hasattr(module, "register"):
-                        rule = self._build_rule(module, params_map.get(name))
+                        rule_params = params_map.get(name) or params_map.get(
+                            name.removesuffix("_rule")
+                        )
+                        rule = self._build_rule(module, rule_params)
                         self._rules[rule.name()] = rule
                         logger.info(f"发现制度: {rule.name()}")
                 except Exception as error:

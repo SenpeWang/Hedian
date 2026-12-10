@@ -61,6 +61,10 @@ class TestRules(unittest.TestCase):
             registry.save_all_results(tmp)
             ps_file = os.path.join(tmp, "rules", "personnel_status_violations.json")
             self.assertTrue(os.path.isfile(ps_file))
+            with open(ps_file, encoding="utf-8") as file_obj:
+                saved = json.load(file_obj)
+            self.assertEqual(saved["thresholds"]["gaze_away_sec"], 30.0)
+            self.assertEqual(saved["thresholds"]["no_people_sec"], 5.0)
 
     def test_flow_recorder_merges_and_persists(self) -> None:
         """FlowEventRecorder 合并 FLOW_STARTED / FLOW_ENDED 并落盘."""
@@ -322,6 +326,7 @@ class TestRules(unittest.TestCase):
         bus = FakeEventBus()
         rule = self.PersonnelStatusRule({"gaze_away_sec": 60.0, "no_people_sec": 10.0})
         rule.subscribe_events(bus)
+        self.addCleanup(rule.reset)
 
         with tempfile.TemporaryDirectory() as tmp:
             bus.publish(
@@ -390,7 +395,6 @@ class TestRules(unittest.TestCase):
             self.assertEqual(violations[1]["event"], "PANEL_VIOLATION")
             self.assertEqual(violations[2]["event"], "STATION_AWAY_VIOLATION")
             self.assertEqual(violations[2]["duration"], 5.0)
-        rule.reset()
 
 
 if __name__ == "__main__":

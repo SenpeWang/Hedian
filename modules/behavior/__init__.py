@@ -1,4 +1,4 @@
-"""行为检测模块：举手（tracker 调用）+ 手指屏幕/文件检测（camPOP."""
+"""行为检测模块：举手（tracker 调用）+ 手指屏幕/文件检测（camPOP）."""
 
 from importlib import import_module
 from typing import Any, Dict, List, Tuple
