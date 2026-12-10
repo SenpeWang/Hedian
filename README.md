@@ -1,15 +1,28 @@
 ![核电站监护制合规检测系统](assets/banner.svg)
 
-# 核电站监护制合规检测系统
+# 核电站监护制合规检测系统（Hedian）
 
-> **30 秒看懂系统做什么**：面向核电站主控室的双路音视频多模态合规实时检测系统。系统同步采集 **front（正面全局 + 音轨）** 与 **pop（操作盘近景）** 两路输入，实时完成人员检测追踪、视线关注度、身份在岗、手指/举手行为与块级流式语音对齐，由 **五大规程状态机** 判定操作人 / 监护人是否按规程执行监护制、自唱票与信息通报，并在流程结束时调用 **Qwen3-8B** 独立子进程基于完整多模态证据链生成合规评分与流式评语，前端通过 **MSE 双路锁步播放** 实时呈现。版本变更记录见 [Releases](https://github.com/SenpeWang/Hedian/releases)。
+面向核电站主控室的双路音视频多模态合规实时检测与评估平台。系统同步接入 **front（正面全局 + 音轨）** 与 **pop（操作盘近景）** 两路输入，通过感知子进程提取人员追踪、视线关注度、工位在岗与指向/举手行为及块级流式语音对齐信号，由 **五大规程状态机** 实时判定合规过程与违规事件，并在流程闭环后触发独立 GPU 大模型子进程生成多模态合规评估报告，前端经 WebSocket + MSE 双路锁步流式呈现。版本发布记录见 [Releases](https://github.com/SenpeWang/Hedian/releases)。
 
-| 维度 | 技术栈与核心组件 |
+## 权威文档地图
+
+为保证全仓信息**单一事实源（Single Source of Truth）**、避免跨文档漂移，各根目录文档职责严格分工如下：
+
+| 文档 | 权威范围 | 适用读者 |
+|---|---|---|
+| [README.md](README.md)（本文档） | 系统定位、宏观架构、容量规划、生产部署、安全运维与配置/目录总览 | 架构师 · 运维部署 · 新人入门 |
+| [API.md](API.md) | HTTP 路由、WebSocket 协议、Redis 键、`EventTopic` 事件总线与前后端字段契约 | 前后端研发 · 模块研发 · 联调测试 |
+| [AGENTS.md](AGENTS.md) | 浅层 CI 门禁、深层层级边界/时间轴不变量、文档与 SVG 同步触发矩阵 | AI 编码助手 · 代码审查 |
+| [CLAUDE.md](CLAUDE.md) | AI 协作快速入口与本地一键校验命令速查 | Claude Code / 终端协作 |
+| [命名规范.md](命名规范.md) | 核心概念权威词典、禁用清单、缩写白名单与安全改名规程 | 研发团队 · Code Review |
+| [assets/README.md](assets/README.md) | 架构/流程 SVG 图示维护清单、源码同步对照与无小字规范 | 文档维护 · 架构演进 |
+
+| 技术栈 | 核心组件 |
 |---|---|
-| **后端与总线** | Python 3.10 · FastAPI · Redis Stream + Hash（事件总线与状态快照）· ffmpeg fMP4 |
-| **前端与播放** | Vue 3 · TypeScript · Vite · ESLint + Prettier · MSE 双路流式锁步播放 |
-| **多模态感知** | YOLO11 检测 · YOLO26s 姿态 · OC-SORT 跟踪 · Gazelle/ONNX 视线 · InsightFace 人脸 · MediaPipe 21 点手势 · Qwen3-ASR 流式对齐 · Qwen3-8B 评估 |
-| **工程与规模** | 80 个 Python 文件 / 约 20,000 行 · 27 个前端源文件 / 约 2,550 行 · 42 项离线 `unittest` 单测 · CI 双层门禁（[AGENTS.md](AGENTS.md)） |
+| **后端与总线** | Python 3.10 · FastAPI · Redis 6.x+（Stream + Hash）· ffmpeg fMP4 |
+| **前端与播放** | Vue 3 · TypeScript · Vite · ESLint + Prettier · MSE 双路锁步播放 |
+| **多模态感知** | YOLO11 检测 · YOLO26s 姿态 · OC-SORT · Gazelle ONNX 视线 · InsightFace 人脸 · MediaPipe 21 点 · Qwen3-ASR + ForcedAligner |
+| **规程与评估** | 五大状态机（Web 主进程）· Qwen3-8B 独立 GPU 子进程多模态合规评估 |
 
 ---
 
@@ -20,346 +33,319 @@
 - [五大规程状态机](#五大规程状态机)
 - [推送与交互逻辑](#推送与交互逻辑)
 - [语音流式流水线](#语音流式流水线)
-- [环境要求](#环境要求)
+- [环境要求与容量规划](#环境要求与容量规划)
 - [准备资源](#准备资源)
-- [部署指南](#部署指南)
-- [配置参考](#配置参考)
-- [接口参考](#接口参考)
-- [项目结构](#项目结构)
+- [快速启动与生产部署](#快速启动与生产部署)
+- [安全边界与生产基线](#安全边界与生产基线)
+- [运维、日志与可观测性](#运维日志与可观测性)
+- [配置索引](#配置索引)
+- [接口速查](#接口速查)
+- [项目结构与目录文档](#项目结构与目录文档)
 - [故障排查](#故障排查)
-- [开发说明](#开发说明)
-- [贡献指南](#贡献指南)
+- [开发与贡献规范](#开发与贡献规范)
 - [许可证](#许可证)
 
 ---
 
 ## 系统架构
 
-![系统分层架构与进程 / GPU 拓扑](assets/architecture.svg)
+![系统整体架构](assets/architecture.svg)
 
-**关键设计点**
+**架构核心边界**
 
-- **事件总线与时钟解耦**：各感知子进程只向 `EventBus` 发布事件并向 `InferenceSync` 上报各自进度，Web 进程中的规程引擎被动消费；停用某模块时会自动从 `expected_sources` 中剔除，避免阻塞全局 `global_sec` 推进。
-- **进程拓扑与视角级 GPU 分配**：`TrackerModule` 独占 **GPU 0**，并在同进程内直接承载 `Gaze`、`HandRaiser` 与默认内嵌的 `Identity（embedded: true）`；`BehaviorModule` 与 `VoiceModule` 运行于 **GPU 1**；单卡环境请将 `config.yaml` 中 `app.gpu_map` 的 `"1"` 全部改为 `"0"`。
-- **评估子进程显存隔离与直推**：`evaluation/` 在流程结束时按需拉起独立 **GPU 1 子进程**加载 `Qwen3-8B`（约 16GB），任务退出即释放全部显存；生成结果**不经过 `VisEncoder`**，而是通过 `direct_fn` 直接流式推送到 WebSocket 前端。
-- **进程隔离与状态恢复**：推理流水线全部以子进程运行，异常退出不影响 FastAPI Web 面；Redis 记录推理进度与状态快照，前端刷新或重连 `/ws/data` 即可恢复断点进度。
+- **总线与时钟解耦**：各感知子进程只向 `EventBus` 发布结构化事件并向 `InferenceSync` 上报进度；停用任一模块会自动退出 `expected_sources` 对齐集合，不阻塞全局 `global_sec` 推进与流水线完结判定。
+- **进程与 GPU 隔离**：`TrackerModule` 独占 **GPU 0**，并在同进程内复用前向结果承载 `Gaze`、`HandRaiser` 与默认内嵌的 `Identity（embedded: true）`；`BehaviorModule` 与 `VoiceModule` 运行于 **GPU 1**；`evaluation/` 按需拉起独立 GPU 子进程执行 `Qwen3-8B` 推理，退出即释放全部显存并经 `direct_fn` 直推 WebSocket 前端。
+- **服务常驻与状态恢复**：所有推理流水线均作为 Web 主进程的子进程运行（附带父进程存活守护），单路推理异常不影响 FastAPI Web 面；Redis 记录运行快照，客户端重连 `/ws/data` 自动补发恢复。
 
 ---
 
 ## 核心能力
 
-| 模块 | 核心能力 | 实现与职责说明 | 详细文档 |
+| 模块 | 核心职责 | 关键技术与运行形态 | 详细文档 |
 |---|---|---|---|
-| **Tracker** | 人员追踪与调度 | 目标检测（YOLO11）+ 姿态估计（YOLO26s）+ OC-SORT 多目标跟踪，维护操作人/监护人距离与工位调度 | [modules/tracker/README.md](modules/tracker/README.md) |
-| **Gaze** | 眼睛关注度 | 头部检测 + Gazelle ONNX 视线估计，判定操作员是否注视 `ROI` 关键区域并生成热力图与离盘告警（内嵌于 `Tracker`） | [modules/gaze/README.md](modules/gaze/README.md) |
-| **Identity** | 身份与工位监控 | InsightFace 人脸识别锁定人员身份，结合 `workstations.json` 判定工位在岗/离岗防抖并发布 `IDENTITY_AWAY`（默认内嵌于 `Tracker`） | [modules/identity/README.md](modules/identity/README.md) |
-| **Voice** | 块级流式语音 | ffmpeg 管道增量拉流 + 在线 VAD 切片 + 跨段成句 + 保护词机制 + Qwen3-ForcedAligner 字词级时间对齐与术语归一化 | [modules/voice/README.md](modules/voice/README.md) |
-| **Behavior** | 行为与指向识别 | `camFRONT` 举手（`HandRaiser`）与 `camPOP` 指屏/指文件检测（YOLO 四分类 + MediaPipe 21 点 + 角色判别） | [modules/behavior/README.md](modules/behavior/README.md) |
-| **Rules** | 五大规程状态机 | 实时消费 `EventBus` 事件流，完成监护制、自唱票、信息通报、普通沟通及人员状态违规的聚合判定与落盘 | [rules/README.md](rules/README.md) |
-| **Evaluation** | 大模型合规评估 | 抽取已完成流程的多模态证据链，独立子进程运行 `Qwen3-8B` 流式输出评分与合规评语 | [evaluation/README.md](evaluation/README.md) |
-| **Frontend** | 流式双路可视化 | MSE `front`/`pop` 双路锁步播放、关键词标红字幕、关注热力图、实时告警与同秒稳定排序的流程通知 | [frontend/README.md](frontend/README.md) |
+| **Tracker** | 正面视角跟踪与调度 | YOLO11 + YOLO26s + OC-SORT 多目标跟踪、距离监控与 `front` 流输出（独立子进程） | [modules/tracker/README.md](modules/tracker/README.md) |
+| **Gaze** | 头部与视线关注度 | 头部检测 + Gazelle ONNX 视线估计、`ROI` 判定与离盘告警（内嵌于 `Tracker`） | [modules/gaze/README.md](modules/gaze/README.md) |
+| **Identity** | 人员身份与工位监控 | InsightFace 人脸锁定 + `workstations.json` 离岗防抖（默认内嵌于 `Tracker`，支持独立进程） | [modules/identity/README.md](modules/identity/README.md) |
+| **Behavior** | 举手与操作盘指向识别 | `camFRONT` 举手（`HandRaiser`）与 `camPOP` 指屏/指文件识别及角色判别（独立子进程） | [modules/behavior/README.md](modules/behavior/README.md) |
+| **Voice** | 块级流式语音识别 | ffmpeg PCM 拉流 + 在线切片 + Qwen3-ASR 字级时间对齐 + 跨段保护词成句（独立子进程） | [modules/voice/README.md](modules/voice/README.md) |
+| **Rules** | 五大规程状态机 | 监护制、自唱票、信息通报、普通沟通与人员状态监控，驻留 Web 主进程消费事件流 | [rules/README.md](rules/README.md) |
+| **Evaluation** | 大模型证据链评估 | 读取已完成流程时间窗内的全模块证据，独立子进程流式输出合规评分与评语 | [evaluation/README.md](evaluation/README.md) |
+| **Frontend** | 流式双路可视化 | Vue 3 + MSE `front`/`pop` 双路锁步播放、标红字幕、热力图、告警与流式评估报告 | [frontend/README.md](frontend/README.md) |
 
 ---
 
 ## 五大规程状态机
 
-![五大规程状态机触发与闭环逻辑](assets/rules-lifecycle.svg)
+![五大规程体系总览](assets/rules-lifecycle.svg)
 
-`rules/` 运行在 Web 主进程，由 `RuleRegistry.discover()` 启动时扫描目录自动发现注册（受 `config.yaml` 的 `rules.*` 开关控制），只负责消费 `EventBus` 结构化事件，不做音视频解码或模型推理；前 4 类流程的起止事件统一由 `FlowEventRecorder` 合并落盘至 `{result_dir}/rules/flow_events.json` 并驱动后续大模型评估，规则实现与扩展方式见 [rules/README.md](rules/README.md)。
+规程引擎驻留 Web 主进程，启动时由 `RuleRegistry.discover()` 自动扫描注册（受 [config.yaml](config.yaml) 的 `rules.*` 开关控制），只消费 `EventBus` 事件而不直接触碰音视频或模型推理。前 4 类流程起止由 `FlowEventRecorder` 统一合并写入 `rules/flow_events.json` 并驱动合规评估；`personnel_status` 持续监测离盘、无人值守与工位离岗并输出实时违规告警，扩展规范见 [rules/README.md](rules/README.md)。
 
 ---
 
 ## 推送与交互逻辑
 
-![三条时间轴、双通道推送与前端同步机制](assets/sync-and-timelines.svg)
+![时间轴隔离与前后端同步](assets/sync-and-timelines.svg)
 
-核心交互语义要点：
-
-- **双通道 WebSocket（`/ws/data`）**：下行拆分为**二进制 fMP4 视频分片**（`front` 为主时钟、`pop` 从动跟随，偏差超阈值触发硬同步）与 **JSON 结构化消息**（状态量、流程/行为事件、以及评估 `direct_fn` 直推流式报告）；上行仅汇报 `{ "type": "playback_progress", "current_sec": ... }`。
-- **三条时间轴严格隔离**：`localSec`（源视频播放时间）控制前端画面与事件展示门槛；`globalSec`（未结束 `expected_sources` 进度最小值）驱动推理协同；`now`（`time.time()` 墙钟）仅用于节流、心跳与超时统计。
-- **状态量 vs 事件流**：监控室人数与凝视等**状态量**实时刷新；字幕、流程事件与评价报告等**时间事件流**仅在视频播至对应 `sec` 后展示，确保画面与文本严丝合缝。
-- **同秒稳定排序与断点恢复**：流程通知按 `(时间 → flow_id → 开始/结束)` 稳定排序（同 `flow_id` 同句应答先开始后结束；异 `flow_id` 被新沟通顶掉先结束旧流程再开始新流程）；页面刷新重连时由后端补发 Redis 状态快照恢复进度。
+- **三条时间轴严格隔离**：`localSec`（源视频播放秒数）控制前端画面与事件流展示门槛；`globalSec`（未结束 `expected_sources` 进度最小值）驱动推理侧全局对齐；墙钟 `now`（`time.time()`）仅用于节流、心跳与接口超时统计，绝不混用。
+- **双通道与双路锁步**：WebSocket `/ws/data` 下行拆分二进制 fMP4 分片（MSE 中 `front` 为主时钟、`pop` 从动跟随，偏差超阈值硬同步）与 JSON 结构化批次/评估直推流；上行仅上报 `{ "type": "playback_progress", "current_sec": ... }`。
+- **状态量 vs 事件流 & 同秒排序**：监控室人数与凝视状态量实时刷新，字幕、流程与评估报告严格跟随播放时刻展示；同秒流程通知按 `(时间 → flow_id → 开始/结束)` 稳定排序，区分「同句应答」与「被新沟通顶掉」语义。
 
 ---
 
 ## 语音流式流水线
 
-![块级流式语音处理流水线](assets/voice-pipeline.svg)
+![流式语音处理流水线](assets/voice-pipeline.svg)
 
-语音转写采用**块级流式**架构（增量读入 + 在线切片 + 逐段增量解码 + **保留字级时间戳**），原因在于下游 `key_moment` 对齐、`global_sec` 进度同步、规则时序判定与前端渲染全部强依赖字词级时间戳，因此不采用无时间戳的纯 token 流式输出：
+语音转写坚持**块级流式 + 字级时间戳对齐**（不采用无时间戳的纯 token 流式），以确保下游关键时刻对齐、`global_sec` 同步、规程词序判定与字幕高亮一致：
 
-- **内存 O(1) 有界**：环形缓冲按绝对秒保留（约 `38.6s`，涵盖切片回看窗与左右上下文），与音视频总时长无关；同一代码路径支持本地文件与 RTSP / RTMP / HTTP 直播流。
-- **保护词防切分**：岗位词与核心口令（如`一回路` / `二回路` / `机组长` / `请讲` / `请监护` / `收到`）默认由关键词表自动派生为保护词；若句尾停在保护词未完成前缀（如“二”、“请”），最多挂起 `protected_hold_sec`（默认 `2.0s`）等待后续词闭合。
-- **句内词序不变量**：`process_transcribed_words()` 严格按关键词在句中的实际出现位置排序输出（例如 `岗位词 → 请讲 → 收到`），确保 `NormalCommRule` 等状态机按正确时序收到信号。
-- **低首包延迟**：只需等待首个语音段闭合（约一个尾静音 `0.8s`），无需整文件扫描即可开始产出字幕与关键时刻。
+- **内存 O(1) 有界**：按绝对秒固定窗口环形缓冲，与音频总时长解耦，同一采集实现兼容本地视频文件与实时流。
+- **保护词与句内词序**：岗位词与核心口令自动派生为保护词（防被句边界切开）；转写结果严格按关键词在句中的实际出现位置排序输出，保证状态机信号时序不变。
 
 ---
 
-## 环境要求
+## 环境要求与容量规划
 
-| 组件 | 最低 / 推荐要求 |
-|---|---|
-| **Python** | `3.10`（CI 与生产对齐版本） |
-| **GPU 与显存** | NVIDIA + CUDA，**默认需双卡**（合计约 ~30GB：`evaluation` ~16GB / `tracker` ~4GB / `behavior` ~4GB / `voice` ~4GB） |
-| **Redis** | `6.x+`，需支持 `Stream` 与 `Hash`（建议使用**专用实例**） |
-| **Node.js** | `20.x`（仅前端构建与 lint 阶段使用，运行时不依赖 Node） |
-| **ffmpeg** | 系统 PATH 可用（fMP4 转封装 + 音频流增量 PCM 管道抽取） |
+| 维度 | 标准双卡生产配置 | 单卡降级调试配置 | 说明 |
+|---|---|---|---|
+| **Python 运行时** | `3.10` | `3.10` | 与 CI 及生产镜像保持一致 |
+| **GPU 与显存** | 双卡 CUDA（合计 ≥ 30GB） | 单卡 ≥ 24GB（或关闭部分模块） | `tracker` ~4GB（GPU 0）；`behavior` ~4GB + `voice` ~4GB + `evaluation` ~16GB（GPU 1） |
+| **Redis** | `6.x+`（**每实例独立 db**） | `6.x+`（独立 db） | 必须支持 Stream 与 Hash；`/start` 与 `/reset` 会执行 `flushdb()` |
+| **系统工具** | `ffmpeg`（PATH 可执行） | `ffmpeg` | fMP4 转封装与 PCM 增量音频管道必需 |
+| **Node.js** | `20.x`（仅构建阶段） | `20.x`（仅构建阶段） | 生产运行阶段不依赖 Node 进程，后端直接静态托管 `frontend/dist/` |
+| **磁盘预留** | 模型权重约 20–30GB + 结果目录 | 同左 | 每次运行按 `run_id` 写入独立结果目录与 `run.log`，建议定期归档清理 |
 
 ---
 
 ## 准备资源
 
 > [!NOTE]
-> 模型权重与示例音视频不随代码仓库发布，请按下方路径自行准备（也可用软链接挂载到对应相对路径）。判定逻辑的权威来源为 [rules/](rules/README.md) 源码。
+> 模型权重与示例音视频不随代码仓库分发，请按相对路径准备（或通过软链接挂载到 `models/` 与 `data/`）。
 
-### 模型权重 → `models/`
+### 1. 模型权重 → `models/`
 
-| 模型名称 | 作用与对应配置项 | 存放路径 |
+| 模型名称 | 用途与配置项 | 推荐路径 |
 |---|---|---|
-| `best_nuclear.pt` | 人员检测（`tracker.detection.weights`） | `models/detection/best_nuclear.pt` |
+| `best_nuclear.pt` | 人员检测（`tracker.detection.weights` / `identity.detection.weights`） | `models/detection/best_nuclear.pt` |
 | `pose.pt` | 姿态估计（`tracker.detection.pose_model`） | `models/detection/pose.pt` |
-| `detect_4class.pt` | 行为检测主模型（`behavior.detection.weights`） | `models/behavior/detect_4class.pt` |
-| `pose.pt` | 行为手部角色判别姿态模型（`behavior.detection.pose_model`） | `models/behavior/pose.pt` |
-| `detect_3class_union.pt` | 可选并集召回模型，补手框召回 | `models/behavior/detect_3class_union.pt` |
+| `detect_4class.pt` | 操作台行为四分类（`behavior.detection.weights`） | `models/behavior/detect_4class.pt` |
+| `pose.pt` | 手部角色判别姿态（`behavior.detection.pose_model`） | `models/behavior/pose.pt` |
+| `detect_3class_union.pt` | 可选并集召回补框（`behavior.detection.union_weights`） | `models/behavior/detect_3class_union.pt` |
 | `yolov8n_head.onnx` | 头部检测（`gaze.head_model`） | `models/gaze/yolov8n_head.onnx` |
 | `gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` | 视线估计（`gaze.gaze_model`） | `models/gaze/gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` |
 | `buffalo_l` | 人脸识别模型（`identity.face.model_name`） | InsightFace 缓存或 `models/identity/` |
+| `Qwen3-ASR-0.6B-finetuned-v570e` | 语音转录微调权重（`voice.model_path`） | `models/voice/...`（或本地权重目录） |
+| `Qwen3-ForcedAligner-0.6B` | 字词级强制对齐（`voice.aligner_path`） | `models/voice/qwen/Qwen3-ForcedAligner-0.6B` |
 | `Qwen3-8B` | 合规评估大模型（`evaluation.model_path`） | `models/evaluation/Qwen3-8B` |
-| `Qwen3-ASR-0.6B-finetuned-v570e` | 语音转录微调权重（`voice.model_path`） | `models/voice/...`（或本机权重路径） |
-| `Qwen3-ForcedAligner-0.6B` | 字词级强制时间对齐（`voice.aligner_path`） | `models/voice/qwen/Qwen3-ForcedAligner-0.6B` |
 
-- Qwen 系列为公开模型，可从 ModelScope / HuggingFace 获取或按需替换同类模型。
-- YOLO 系列为核电场景训练权重，需自行训练或使用项目方提供的权重。
+> [!WARNING]
+> 当前仓库 [config.yaml](config.yaml) 中 `voice.model_path` 为示例绝对路径，**生产部署或跨机迁移前务必将其及各权重路径修改为本机真实路径**（或使用自定义 `--config` 覆盖，切勿将个人绝对路径提交回仓库）。
 
-### 视频、标定与产出 → `data/`
+### 2. 视频与场景标定 → `data/`
 
 | 路径 | 说明 |
 |---|---|
-| `videos/camFRONT.mpg` | 正面视角视频（含音轨，语音模块经 ffmpeg 管道直接抽取） |
-| `videos/camPOP.mpg` | 操作盘近景视角视频 |
-| `workstations.json` | 机室工位基准点与判定多边形（已随仓库入库） |
-| `ROI.json` / `ROI_room{id}.json` | 关键区域标注，关注度判定依据 |
-| `results/` | 推理结果输出目录（需可写，自动创建） |
-
-> [!IMPORTANT]
-> 建议使用**专用 Redis 实例**：每次调用 `POST /start` 都会执行 `flushdb` 清空全部 key 以保证运行幂等，切勿与其它在线业务共用同一个 Redis 数据库。
+| `data/videos/camFRONT.mpg`（或 `.mp4`） | 正面全局视角视频（含音轨，供 `Tracker` 与 `Voice` 使用） |
+| `data/videos/camPOP.mpg`（或 `.mp4`） | 操作盘近景视角视频（供 `Behavior` 使用） |
+| `data/workstations.json` | 机室工位基准点与判定多边形（已入库，支持 [tools/calibrate_anchors.py](tools/calibrate_anchors.py) 标定） |
+| `data/ROI.json` / `data/ROI_room{id}.json` | 关键区域标注，供视线关注度判定 |
+| `data/results/` | 运行产物根目录（按 `<run_id>` 自动创建，需可写权限） |
 
 ---
 
-## 部署指南
+## 快速启动与生产部署
 
-### 1. 获取代码
+### 1. 安装依赖与构建前端
 
 ```bash
 git clone https://github.com/SenpeWang/Hedian.git
 cd Hedian
-```
 
-后续命令默认在仓库根目录执行。
-
-### 2. 安装 Python 依赖
-
-```bash
 conda create -n hedian python=3.10 -y
 conda activate hedian
 pip install -r requirements.txt
-```
 
-### 3. 准备资源与核对配置
-
-按 [准备资源](#准备资源) 补齐 `models/` 与 `data/`，并确认 [config.yaml](config.yaml) 中所有权重、视频路径与 `app.gpu_map` 符合本机环境。
-
-### 4. 构建前端
-
-```bash
 cd frontend
-npm install
+npm ci
 npm run build
+cd ..
 ```
 
 > [!NOTE]
-> `frontend/dist/` 已列入 `.gitignore`，不会提交入库；克隆仓库后必须先执行一次 `npm run build`，后端 FastAPI 会自动静态托管该产物，无需额外配置 Nginx。
+> `frontend/dist/` 不入版本库；生产服务启动前必须在 `frontend/` 执行 `npm run build`，后端 `FastAPI` 会以 `NoCacheStaticFiles` 自动静态托管。
 
-### 5. 启动与验证后端
+### 2. 单机启动与 CLI 参数
+
+`main.py` 支持以下命令行覆盖项：
 
 ```bash
-python main.py --gpu 0                        # 前台运行，便于观察日志
-python main.py --config custom.yaml --gpu 0   # 指定自定义配置文件
+python3 main.py --config config.yaml --gpu 0 --port 5002 --redis-db 0
 ```
 
-后台常驻部署：
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--config` | 根目录 `config.yaml` | 指定环境专用配置文件路径（生产推荐挂载独立配置） |
+| `--gpu` | `"0"` | 覆盖默认 GPU 回退卡号（单卡环境同步将 `app.gpu_map` 中的 `"1"` 改为 `"0"`） |
+| `--port` | `config.app.port`（`5002`） | 覆盖 HTTP / WebSocket 服务监听端口 |
+| `--redis-db` | `config.redis.db`（`0`） | 覆盖 Redis 逻辑库编号（多实例隔离必填） |
+
+### 3. 生产常驻与多实例隔离
+
+- **后台常驻示例**：
 
 ```bash
-setsid nohup python main.py --gpu 0 > hedian.log 2>&1 < /dev/null &
+setsid nohup python3 main.py --config config.prod.yaml --port 5002 --redis-db 0 > /var/log/hedian-5002.log 2>&1 < /dev/null &
 ```
 
-接口冒烟验证（浏览器访问 `http://<服务地址>:5002`）：
+- **同机多实例强隔离**：因 `POST /start` 与 `POST /reset` 会对当前 Redis 数据库执行 `flushdb()`，同机部署多个实例时**必须为每个实例分配独立的 `--port`、独立的 `--redis-db` 以及独立的 `paths.result_root`**，严禁共享同一 Redis `db`。
+
+### 4. 启动后冒烟验证与启停控制
 
 ```bash
-curl http://127.0.0.1:5002/status       # 期望返回 {"pipeline":"idle", "ws_clients":0}
+curl http://127.0.0.1:5002/status       # 探活：期望 {"pipeline":"idle","ws_clients":0}
+curl http://127.0.0.1:5002/api/modules  # 核对已启用的模块开关
 curl -X POST http://127.0.0.1:5002/start
-curl http://127.0.0.1:5002/api/modules  # 确认各感知与规程模块开关
-```
-
-### 6. 停止与复位
-
-```bash
-curl -X POST http://127.0.0.1:5002/stop   # 终止推理子进程，状态切回 idle
-curl -X POST http://127.0.0.1:5002/reset  # 终止进程 + flushdb + 清空可视化缓存
-pkill -f main.py                          # 直接结束服务进程
+curl -X POST http://127.0.0.1:5002/stop # 优雅终止推理子进程并清理 Redis 推理键（状态回 idle）
+curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视化缓存（无 WS done 通知）
 ```
 
 ---
 
-## 配置参考
+## 安全边界与生产基线
 
-全部运行参数以 [config.yaml](config.yaml) 为**唯一事实源**：
+> [!CAUTION]
+> **当前应用层未内置用户认证、鉴权（Token / Session）、CORS 控制或 HTTPS / WSS 加密。** 设计前提是运行于受控工业内网或前置反向代理之后，**严禁将 `5002` 端口直接暴露至公网**。
 
-| 配置段 / 字段 | 默认值 | 说明 |
-|---|---|---|
-| `app.port` | `5002` | FastAPI Web 服务监听端口 |
-| `app.gpu_map` | tracker/identity=`0`；voice/behavior/evaluation=`1` | **单卡环境请将 `"1"` 全部改为 `"0"`**；双卡部署下约 16GB 的 `evaluation` 与 `voice`/`behavior` 共置 GPU 1 |
-| `app.gpu_default` | `"0"` | `gpu_map` 未覆盖模块的回退卡号（受 CLI `--gpu` 覆盖） |
-| `app.fps` | `30.0` | 全局推理帧率基准 |
-| `redis.host` / `port` / `db` | `localhost` / `6379` / `0` | 专用 Redis 连接参数 |
-| `paths.data_root` / `model_root` / `result_root` | `data` / `models` / `data/results` | 数据、模型权重与运行结果根目录 |
-| `scene.*` | `room_id=1` / `workstations.json` | 机室编号、工位多边形与 `ROI` 路径 |
-| `videos.front` / `pop` | `data/videos/camFRONT.mpg` / `camPOP.mpg` | 两路输入路径（`front` 与 `pop` 可指向同一文件） |
-| `voice.sentence_gap_sec` | `1.0` | 句边界停顿阈值，**必须 ≥ `vad_min_silence_sec(0.8)`**，防止岗位词被句边界切分 |
-| `voice.model_path` / `aligner_path` | 见仓库配置 | 语音识别与字词强制对齐模型路径 |
-| `voice.vad_noise_db` 等五项 | `-35.0` / `0.8` / `0.2` / `0.35` / `30.0` | 在线 VAD 分段参数 |
-| `voice.stream_block_sec` | `0.2` | 音频管道单次读取块时长（秒），越小首包延迟越低 |
-| `voice.segmenter` | `silence_vad` | 切片策略：`silence_vad`（能量 VAD）\| `fixed_window`（固定窗+重叠） |
-| `voice.boundary_overlap_sec` | `0.4` | 段间左上下文重叠秒数；由全局词流按时间戳去重 |
-| `voice.vad_split_search_sec` / `vad_split_margin_db` | `1.0` / `6.0` | 超长强制切分时在回看窗内挑选能量最低点切分（保护词边界） |
-| `voice.max_sentence_sec` | `30.0` | 跨段成句上限，超时强制封句 |
-| `voice.protected_words` / `protected_hold_sec` | `null` / `2.0` | 保护词列表（`null` 自动派生 / `[]` 关闭）与前缀最大挂起秒数 |
-| `voice.fixed_window_sec` / `fixed_window_overlap_sec` | `20.0` / `5.0` | 仅当 `segmenter=fixed_window` 时生效 |
-| `supervision.*` | 见仓库配置 | 监护制绑定/解绑时长与距离阈值、连续帧数、告警冷却 |
-| `tracker.detection.*` | 见仓库配置 | 检测权重（`weights` / `pose_model`）、置信度、NMS 与输入尺寸 |
-| `gaze.*` | 见仓库配置 | 头部与视线模型（`head_model` / `gaze_model`）、关注度阈值与热力图参数 |
-| `behavior.detection.*` | 见仓库配置 | 指向检测权重、跳帧裁剪放大、四指角度阈值、置信度融合与并集召回 |
-| `behavior.finger_screen.*` / `finger_file.*` | 见仓库配置 | 机箱重叠比/距离、文件包含比及合并/冷却/宽限/防抖去重参数 |
-| `identity.*` | `embedded: true` | InsightFace 人脸锁定与工位在岗/离岗防抖参数（默认内嵌于 `tracker`） |
-| `evaluation.model_path` | `models/evaluation/Qwen3-8B` | 合规评估大模型权重路径 |
-| `modules.*` | `true` | 各感知模块与 `evaluation` 开关；关闭模块自动剔除 `expected_sources` |
-| `rules.*` | `true` | 五大规程状态机开关（含 `normal_comm`） |
+生产环境交付前必须落实以下安全基线：
+
+1. **网络隔离与反向代理**：通过防火墙限制仅内网或反向代理（Nginx / Envoy）可访问后端端口；如需跨网段访问，必须在代理层强制启用 **TLS（HTTPS / WSS）** 与统一鉴权（如 SSO / Basic Auth / IP 白名单）。
+2. **WebSocket 代理配置**：反向代理需显式透传 `Upgrade` / `Connection` 请求头，并将长连接读写超时调高（建议 ≥ 300s），防止大模型流式评估期间断连。
+3. **Redis 隔离**：使用专用 Redis 实例或密码认证，禁止与核心生产业务共用 Redis 库。
 
 ---
 
-## 接口参考
+## 运维、日志与可观测性
 
-> 完整协议字段、事件主题与 Redis 键定义以 [API.md](API.md) 为唯一权威源。
-
-### HTTP 路由
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| `POST` | `/start` | 启动流水线（幂等：运行中返回 `already_running`；启动前执行 `flushdb`） |
-| `POST` | `/stop` | 终止推理子进程并清理 `inference:*` / `module:*` / `pipeline:*`，切回 `idle` |
-| `POST` | `/reset` | 页面刷新复位：终止进程 + `flushdb` + 清空可视化缓存 |
-| `GET` | `/status` | 查询 `{pipeline, ws_clients}` |
-| `GET` | `/api/config` | 返回当前生效的完整配置 |
-| `GET` | `/api/modules` | 返回各模块开关状态 |
-| `GET` | `/api/video/front` | 流式下发正面视角视频（支持 HTTP Range 206） |
-| `GET` | `/api/video/pop` | 流式下发操作盘视角视频（支持 HTTP Range 206） |
-
-静态资源兜底至 `frontend/dist/` 并强制设置 `no-cache` 响应头，避免前端发版后浏览器命中旧缓存。
-
-### WebSocket `ws://<host>:5002/ws/data`
-
-- **下行**：推送 fMP4 二进制分片、推理事件、字幕、关注度状态、告警及流式评估报告；连接建立时自动补发状态快照。
-- **上行**：客户端回报 `{ "type": "playback_progress", "current_sec": 12.5 }` 用于前后端进度对齐。
+- **运行日志与产物结构**：每次运行启动后，系统在 `{paths.result_root}/{run_id}/` 下生成统一日志 `run.log`（主进程与各推理子进程均通过 `redirect_file_logger` 汇聚）及各模块子目录（`voice/`、`tracker/`、`gaze/`、`behavior/`、`identity/`、`rules/`、`evaluation/`、`qwen/`）。
+- **子进程防孤儿与显存回收**：`main.py` 拉起的感知子进程内嵌父进程 PID 存活巡检线程，父进程异常退出后子进程会自动退出释放 GPU 显存；大模型评估子进程在单次流程评估完结后立即退出释放约 16GB 显存。
+- **健康探活与指标观测**：通过 `GET /status` 探活流水线状态（`idle` / `running`）与在线 WebSocket 客户端数；前端在 `window.__playbackMetrics` 暴露 MSE 缓冲与同步指标用于联调排障。
 
 ---
 
-## 项目结构
+## 配置索引
+
+全部运行参数以 [config.yaml](config.yaml) 为**唯一配置源**（各子模块细粒度阈值说明见对应 `<dir>/README.md`）：
+
+| 顶层配置段 | 核心参数与默认值摘要 | 负责范围与详细说明 |
+|---|---|---|
+| `app` | `port=5002` · `fps=30.0` · `gpu_default="0"` · `gpu_map`（tracker/identity=`0`，其余=`1`） | 全局端口、帧率与 GPU 进程分配 |
+| `redis` | `host=localhost` · `port=6379` · `db=0` | 专用 Redis 连接参数 |
+| `paths` | `data_root=data` · `model_root=models` · `result_root=data/results` | 数据、模型权重与结果根目录 |
+| `videos` | `front=data/videos/camFRONT.mpg` · `pop=data/videos/camPOP.mpg` | 两路推理输入视频源路径 |
+| `scene` | `room_id=1` · `workstations=data/workstations.json` · `roi=""` | 机室工位多边形与 `ROI` 配置 |
+| `supervision` | `bind_hold_sec=10.0` · `unbind_hold_sec=10.0` · `dist_close_px=200` · `dist_near_px=560` 等 | 监护制距离/绑定阈值与举手防抖 |
+| `tracker` | `detection.conf_threshold=0.65` · `pose_confidence=0.35` · `nms_threshold=0.35` · `weights` | [modules/tracker/README.md](modules/tracker/README.md) |
+| `gaze` | `head_conf_th=0.55` · `inout_th=0.5` · `heatmap_th=0.3` · `head_model` / `gaze_model` | [modules/gaze/README.md](modules/gaze/README.md) |
+| `identity` | `embedded=true` · `away_hold_sec=2.0` · `face.model_name=buffalo_l` · `lock.*` | [modules/identity/README.md](modules/identity/README.md) |
+| `behavior` | `detection.*`（`frame_step=8` / 四分类置信度）· `finger_screen.*` · `finger_file.*` | [modules/behavior/README.md](modules/behavior/README.md) |
+| `voice` | `sample_rate=16000` · `segmenter=silence_vad` · `sentence_gap_sec=1.0` ≥ `vad_min_silence_sec=0.8` · `protected_*` | [modules/voice/README.md](modules/voice/README.md) |
+| `evaluation` | `model_path=models/evaluation/Qwen3-8B` | [evaluation/README.md](evaluation/README.md) |
+| `modules` | `gaze` / `voice` / `tracker` / `identity` / `personnel_status` / `info_notice` / `behavior` / `evaluation` | 感知与流水线模块启停总开关 |
+| `rules` | `supervision` / `self_ticket` / `personnel_status` / `info_notice` / `normal_comm` 及 `params.personnel_status` | [rules/README.md](rules/README.md) |
+
+---
+
+## 接口速查
+
+> 完整请求体、响应示例、WebSocket 二进制帧格式、Redis 键、`EventTopic` 与前端 TypeScript 类型定义以 [API.md](API.md) 为**唯一权威源**。
+
+| 方法 | 路径 | 职责 | 幂等 / 关键副作用 |
+|---|---|---|---|
+| `POST` | `/start` | 启动推理流水线 | 幂等；启动前执行 `flushdb()` 清整库 |
+| `POST` | `/stop` | 停止推理子进程 | 幂等；删 `inference:*`/`module:*`/`pipeline:*` 并发 WS `done` |
+| `POST` | `/reset` | 复位服务与缓存 | 幂等；终止进程 + `flushdb()` + 清空可视化缓存（无 WS 通知） |
+| `GET` | `/status` | 探活与连接查询 | 返回 `{pipeline, ws_clients}` |
+| `GET` | `/api/config` | 读取生效配置 | 返回合并兜底值后的完整配置 |
+| `GET` | `/api/modules` | 读取模块开关 | 返回 `modules` 开关字典 |
+| `GET` | `/api/video/front` | 正面视角源视频流 | 支持 HTTP Range 206（按 `data/videos/camFRONT.{mp4,mpg}` 解析） |
+| `GET` | `/api/video/pop` | 操作盘视角源视频流 | 支持 HTTP Range 206（按 `data/videos/camPOP.{mp4,mpg}` 解析） |
+| `WS` | `/ws/data` | 实时双工数据通道 | 建连补发快照；下行 fMP4 二进制 + JSON 批推/报告；上行播放进度 |
+
+---
+
+## 项目结构与目录文档
 
 ```text
 ├── main.py                 # 入口：拉起推理子进程 + 启动 FastAPI Web 常驻服务
-├── config.yaml             # 全部运行参数（唯一配置源）
-├── requirements.txt        # Python 依赖清单
-├── pyproject.toml          # Ruff 规则集配置（E/W/F, line-length=120, py310）
-├── commitlint.config.mjs   # Conventional Commits 校验规则
-├── API.md                  # HTTP / WebSocket / Redis / EventTopic 协议契约唯一源
-├── AGENTS.md               # AI IDE 编码与文档双层约束（浅层门禁 + 深层边界）
-├── CLAUDE.md               # Claude Code 协作入口（指向 AGENTS.md）
-├── 命名规范.md              # 领域中英文概念映射与禁用缩写唯一源
+├── config.yaml             # 运行参数唯一事实源
+├── requirements.txt        # Python 运行依赖
+├── pyproject.toml          # Ruff 静态规则集（E/W/F, line-length=120, py310）
+├── commitlint.config.mjs   # Conventional Commits 提交格式校验规则
+├── API.md                  # 接口与事件协议权威文档
+├── AGENTS.md               # AI IDE 编码与文档双层约束规范
+├── CLAUDE.md               # AI 协作入口
+├── 命名规范.md              # 领域命名词典与禁用清单
 │
-├── assets/                 # README 架构与流程语义 SVG 图示
-├── core/                   # 事件总线 / 推理流同步 / 原子存储 / fMP4 编码 / 几何工具
+├── assets/                 # 宏观架构与流程 SVG 图示及规范
+├── core/                   # 基础设施（总线 / 同步 / 原子存储 / fMP4 编码 / 几何）
 ├── modules/                # 多模态感知层（tracker / gaze / identity / behavior / voice）
 ├── rules/                  # 五大规程状态机 + FlowEventRecorder
-├── evaluation/             # 独立 GPU 子进程：证据链提取 + Qwen3-8B 流式合规评估
-├── web/                    # FastAPI 路由 / WebSocket 推送 / 可视化流转发
+├── evaluation/             # 独立 GPU 子进程：证据链提取 + Qwen3-8B 合规评估
+├── web/                    # FastAPI 路由 / WebSocket 推送 / 视觉流转发
 ├── frontend/               # Vue 3 + TypeScript + Vite 前端界面与 MSE 播放内核
-├── tools/                  # 工位标定脚本、全仓零注释检查与文档一致性门禁
-├── tests/                  # 离线纯逻辑 stdlib unittest 测试套件（42 项用例）
+├── tools/                  # 工位标定脚本与静态门禁工具（禁注释 / 文档一致性）
+├── tests/                  # 离线纯逻辑 stdlib unittest 测试套件
 ├── models/                 # 模型权重目录（自备，不入库）
 └── data/                   # 输入视频与输出目录（除 workstations.json 外不入库）
 ```
 
 ### 各目录使用文档
 
-每个核心目录均配备独立 `README.md`，说明模块职责、源码清单、配置项与本地验证方式（由 `tools/check_docs.py` 在 CI 强制保证与源码树同步）：
+所有受管目录均配备独立 `README.md`，并与源码树及 `assets/*.svg` 由 `tools/check_docs.py` 在 CI 强制同步：
 
 | 目录 | 职责说明 | 目录文档 |
 |---|---|---|
-| `assets/` | 面向 GitHub 的架构 / 规程 / 同步 / 语音 SVG 图示与字号规范 | [assets/README.md](assets/README.md) |
+| `assets/` | 面向 GitHub 的宏观架构 / 规程 / 同步 / 语音 SVG 图示与规范 | [assets/README.md](assets/README.md) |
 | `core/` | 事件总线、推理流同步、原子存储、fMP4 编码与几何工具 | [core/README.md](core/README.md) |
-| `modules/` | 多模态感知层总览与子进程 / 内嵌拓扑 | [modules/README.md](modules/README.md) |
-| `modules/tracker/` | 正面视角多目标跟踪、场景加载与调度编排 | [modules/tracker/README.md](modules/tracker/README.md) |
+| `modules/` | 多模态感知层总览与进程 / 内嵌拓扑 | [modules/README.md](modules/README.md) |
+| `modules/tracker/` | 正面视角多目标跟踪、场景加载与内嵌模块编排 | [modules/tracker/README.md](modules/tracker/README.md) |
 | `modules/gaze/` | 头部检测、视线估计、ROI 分类与离盘关注度判定 | [modules/gaze/README.md](modules/gaze/README.md) |
-| `modules/identity/` | 人脸身份锁定与工位离岗状态机 | [modules/identity/README.md](modules/identity/README.md) |
+| `modules/identity/` | 人脸身份锁定与工位在岗 / 离岗防抖状态机 | [modules/identity/README.md](modules/identity/README.md) |
 | `modules/behavior/` | 正面举手检测与操作盘指屏 / 指文件识别 | [modules/behavior/README.md](modules/behavior/README.md) |
-| `modules/voice/` | 流式音频采集、VAD 切片、ASR 转录与跨段成句 | [modules/voice/README.md](modules/voice/README.md) |
-| `rules/` | 监护制 / 自唱票 / 信息通报 / 普通沟通 / 人员状态规则与记录器 | [rules/README.md](rules/README.md) |
+| `modules/voice/` | 流式音频采集、在线切片、ASR 转录与跨段保护词成句 | [modules/voice/README.md](modules/voice/README.md) |
+| `rules/` | 五大规程状态机实现、注册发现与流程事件落盘 | [rules/README.md](rules/README.md) |
 | `evaluation/` | 流程多模态数据提取与 Qwen3-8B 大模型合规评估 | [evaluation/README.md](evaluation/README.md) |
-| `web/` | FastAPI HTTP 路由、WebSocket 推送与视觉流转发 | [web/README.md](web/README.md) |
-| `frontend/` | Vue 3 + TypeScript + Vite 前端界面与 MSE 双路锁步内核 | [frontend/README.md](frontend/README.md) |
-| `tools/` | 工位基准标定、全仓禁注释与文档一致性检查工具 | [tools/README.md](tools/README.md) |
-| `tests/` | 标准库 `unittest` 离线单元测试套件与运行说明 | [tests/README.md](tests/README.md) |
+| `web/` | FastAPI 路由、WebSocket 推送、视觉流转发与静态托管 | [web/README.md](web/README.md) |
+| `frontend/` | Vue 3 + TypeScript + Vite 前端工程与 MSE 双路锁步内核 | [frontend/README.md](frontend/README.md) |
+| `tools/` | 工位基准标定、全仓禁注释与文档/SVG 一致性检查工具 | [tools/README.md](tools/README.md) |
+| `tests/` | 标准库 `unittest` 离线单元测试套件与编写约定 | [tests/README.md](tests/README.md) |
 
 ---
 
 ## 故障排查
 
-| 现象 | 排查方向 |
+| 现象 | 排查方向与处理 |
 |---|---|
-| 启动即报模型路径不存在 | 核对 `voice.model_path` / `aligner_path` 与实际目录名是否一致（下划线 vs 点号） |
-| `/api/video/front` 返回 404 | `data/videos/` 下缺少配置或默认路径的正面视频文件（`camFRONT.mp4` / `camFRONT.mpg`） |
-| 显存溢出 / 进程被杀 | 单卡环境将 `gpu_map` 中的 `"1"` 改为 `"0"`，或关闭 `modules.*` 中暂不需要的高耗模块；双卡需留意 GPU 1 上 `evaluation` 约占 16GB |
-| 岗位词（如"二回路"）被句边界切开 | 确认 `voice.sentence_gap_sec ≥ vad_min_silence_sec`；`protected_words` 保持 `null`（自动派生） |
-| "收到"被切成"收 / 到" | 确认 `voice.segmenter: silence_vad` 且 `vad_split_search_sec` 生效（能量最低点切分 + 跨段成句） |
-| 普通沟通频繁 50s 超时结束 | 属正常超时兜底（句中确无"收到"）；若"请讲"无法开启新流程，核对 `rules.normal_comm: true` |
-| 前端刷新后进度丢失 | Redis 连接失败或未持久化快照；检查 `redis.*` 配置与实例状态 |
-| 前端一直转圈 | 后端未启动，或端口与 `app.port` 不一致 |
-| 同秒"普通沟通开始"排在"结束"前 | 前端 `dist/` 产物过旧；重新执行 `npm run build` 并强制刷新浏览器 |
-| 告警阈值或指向灵敏度不合现场 | 调整 `supervision.*`、`gaze.*` 或 `behavior.finger_screen.*` / `finger_file.*` 阈值后重启 |
+| 启动即报模型路径不存在 | 核对 [config.yaml](config.yaml) 中 `voice.model_path` / `aligner_path` 与实际目录名是否一致 |
+| `/api/video/front` 返回 404 | `data/videos/` 下缺少硬编码文件名 `camFRONT.mp4` 或 `camFRONT.mpg`（`pop` 同理） |
+| 显存溢出（OOM）/ 子进程被杀 | 单卡环境将 `app.gpu_map` 中 `"1"` 改为 `"0"`，或关闭 `modules.*` 中高耗模块；双卡需为 GPU 1 预留约 16GB 给 `evaluation` |
+| 岗位词被句边界切开 | 确认 `voice.sentence_gap_sec ≥ vad_min_silence_sec`；`protected_words` 保持 `null`（自动派生） |
+| 「收到」被切分为两段 | 确认 `voice.segmenter: silence_vad` 且 `vad_split_search_sec` 生效 |
+| 普通沟通频繁 50s 超时结束 | 属超时兜底行为；若「请讲」无法开启新流程，核对 `rules.normal_comm: true` |
+| 页面刷新后进度丢失 | 检查 Redis 连通性与多实例 `--redis-db` 是否发生跨实例 `flushdb` 误清 |
+| 同秒「普通沟通开始」排在「结束」前 | 前端 `frontend/dist/` 产物过旧；重新 `npm run build` 并强制刷新浏览器 |
+| 指向或告警阈值过密 / 过疏 | 按现场机位与镜头焦距调整 `supervision.*`、`gaze.*` 或 `behavior.finger_screen.*` / `finger_file.*` |
 
 ---
 
-## 开发说明
+## 开发与贡献规范
 
-- **AI 协作、文档与 SVG 同步约束**：任何代码、脚本、配置或 SVG 图示改动都必须遵守 [AGENTS.md](AGENTS.md) 中的浅层 CI 门禁与深层架构/时间轴/单一事实源约束；涉及拓扑、规程、同步或语音流水线改动须按矩阵**同步更新对应目录 `README.md` 与 `assets/*.svg`**（SVG 聚焦宏观展示，采用 `1200` 宽画布、全图最低 `20px`、标题 `24–52px`、零 XML 注释，详见 [assets/README.md](assets/README.md)）。
-- **契约与命名唯一源**：新增或调整 HTTP / WebSocket / `EventTopic` / Redis 键须同步更新 [API.md](API.md)；新增概念与变量命名须遵循 [命名规范.md](命名规范.md)。
-- **模块与规则扩展**：
-  - 新增感知模块：在 `modules/` 下实现并向 `EventBus` 发布事件，在 `config.yaml` 增加 `modules.*` 开关并同步目录文档；
-  - 新增规程规则：在 `rules/` 下继承 `FlowRule` / `BaseRule` 并提供 `register()`，`RuleRegistry.discover()` 会自动发现注册。
-- **语音时序不变量**：`NormalCommRule._on_voice_intent` 的步骤顺序与句内词序严格绑定；流式进度必须按已解码段结束时间上报，严禁使用音频读取游标。
-
----
-
-## 贡献指南
-
-### 开发规范与 CI 门禁
-
-- **代码风格**：Python 遵循 PEP 8 与 Google Python Style Guide（4 空格缩进、行宽 ≤ 120 列、完整类型注解、Google 风格 docstring）；前端遵循 ESLint + Prettier（`frontend/eslint.config.js`、`frontend/.prettierrc`）。
-- **零普通注释红线**：仓库所有源码与配置**禁止普通注释**（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring、前端 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 与 `.sh` 首行 shebang。
-- **CI 门禁（`.github/workflows/lint.yml`）**：
-  - Python：`ruff check .`、`python -m compileall -q ...`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（文档、相对链接、`assets/*.svg` 规范检查及 PR `--pr-diff` 同步提醒）以及 `python -m unittest discover -s tests -v`；
-  - 前端：`npm run lint`、`vue-tsc -b` 与 `vite build`。
-- **本地验证速查**：
+- **双层协作约束**：任何改动必须遵守 [AGENTS.md](AGENTS.md)（浅层 CI 硬门禁 + 深层架构边界/时间轴不变量/文档与 SVG 同步矩阵）与 [命名规范.md](命名规范.md)。
+- **零普通注释红线**：源码与配置文件严禁普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring（Google 风格）、前端 TSDoc（`/** ... */`）、`*.d.ts` 指令与 `.sh` 首行 shebang。
+- **CI 门禁（`.github/workflows/lint.yml` & `commitlint.yml`）**：
+  - Python：`ruff check .`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、`python -m unittest discover -s tests -v`；
+  - 前端：`npm run lint`、`vue-tsc -b`、`vite build`（推荐补充 `npx prettier --check 'src/**/*.{ts,vue}'`）；
+  - 提交格式：Conventional Commits `<type>(<scope>): <subject>`（简体中文祈使句、不加句号、一次提交只做一件事）。
+- **本地提交前自查命令**：
 
 ```bash
 python3 tools/check_no_comments.py
@@ -368,31 +354,7 @@ python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
 ```
 
-### 提交规范
-
-遵循 [Conventional Commits](https://www.conventionalcommits.org/)（由 `.github/workflows/commitlint.yml` 强制校验）：`<type>(<scope>): <subject>`。
-
-- **type**：`feat` 新功能 · `fix` 修缺陷 · `docs` 文档 · `style` 格式 · `refactor` 重构 · `perf` 性能 · `test` 测试 · `build` 构建 · `ci` CI · `chore` 杂项 · `revert` 回滚
-- **scope**：`core` · `tracker` · `voice` · `gaze` · `behavior` · `identity` · `rules` · `evaluation` · `web` · `frontend` · `config` · `docs` · `ci`
-- **subject**：祈使句简体中文，不加句号，建议 ≤ 50 字（header 总长 ≤ 100 字）；**一次提交只做一件事**（跨模块但属同一功能放一个 commit，无关改动拆开）。
-
-### 提交流程
-
-```bash
-# 1. Fork 并克隆仓库
-git clone https://github.com/SenpeWang/Hedian.git
-
-# 2. 创建功能分支
-git checkout -b feature/new-feature
-
-# 3. 提交更改（遵守 Conventional Commits）
-git commit -m "feat(core): 添加新功能描述"
-
-# 4. 推送分支并创建 Pull Request
-git push origin feature/new-feature
-```
-
-> 提交前请确保前端通过 `npx vue-tsc --noEmit`，且**不要提交 `frontend/dist/`、模型权重、视频或日志等本地产物**。
+> 切勿提交 `frontend/dist/`、个人本机绝对路径、模型权重、视频或运行日志到版本库。
 
 ---
 

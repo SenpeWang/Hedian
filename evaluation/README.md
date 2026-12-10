@@ -1,24 +1,33 @@
 # 合规评估层（`evaluation`）
 
-`evaluation/` 在流程结束后汇总多模态证据链，在独立 GPU 子进程中调用 Qwen3 大模型对单次流程合规性打分，并将推理与思考过程实时直推至前端。本目录不负责实时音视频采集或规则状态机判定。
+## 定位与职责边界
+
+`evaluation/` 在业务流程闭环后聚合全模态证据链，并在独立 GPU 子进程中拉起 `Qwen3-8B` 大模型生成合规评分与评语。本目录**不负责实时感知采集或规程状态机判定**；模型流式输出不走帧对齐时钟，而是通过 `direct_fn` 直推前端 WebSocket。
 
 ## 目录
 
 ```text
 evaluation/
-├── flow_evaluation_manager.py  # FlowEvaluationManager：监听 FLOW_STARTED/FLOW_ENDED，调度异步提取与大模型评估
-├── flow_data_extractor.py      # FlowDataExtractor：等待模块进度到位并抽取流程时间窗内的各模块事件
-└── qwen_evaluator.py           # QwenEvaluator：在独立子进程加载 Qwen3 模型流式生成评估报告
+├── flow_evaluation_manager.py  # FlowEvaluationManager：监听流程起止事件并调度异步证据抽取与评估
+├── flow_data_extractor.py      # FlowDataExtractor：等待对齐进度到位后抽取多模态证据窗
+└── qwen_evaluator.py           # QwenEvaluator：独立 GPU 子进程加载 Qwen3 模型流式产出评估报告
 ```
 
-## 工作流程
+## 工作链路、配置与产物
 
-1. **流程触发**：`FlowEvaluationManager` 订阅 `EventTopic.FLOW_STARTED` 与 `EventTopic.FLOW_ENDED`，流程结束时调度异步证据抽取与评估任务。
-2. **证据抽取**：`FlowDataExtractor.extract()` 检查 Redis `inference:progress` 与 `inference:source_done`，按 `[start_sec, end_sec]` 从各启用模块结果目录读取 `{source}/{source}_key_moments.json`（覆盖 `voice`、`tracker`、`gaze`、`behavior`）。
-3. **子进程推理与直推**：`QwenEvaluator` 按 `app.gpu_map.evaluation` 启动独立子进程加载 `evaluation.model_path`（离线模式 `HF_HUB_OFFLINE=1`），流式产出的 token 经 `direct_fn` 以 `segment_report_stream` / `segment_report` 直推前端（绕过帧对齐时钟）；子进程退出后自动释放全部显存。
-4. **落盘产物**：提取后的流程事实保存在 `{result_dir}/evaluation/extracted_{flow_type}_{flow_id}.json`，模型原始输出与结构化评估报告保存在 `{result_dir}/qwen/`。
+1. **事件触发**：`FlowEvaluationManager` 订阅 `EventTopic.FLOW_STARTED` 与 `EventTopic.FLOW_ENDED`，仅在流程结束时触发评估调度。
+2. **证据等待与抽取**：`FlowDataExtractor.extract()` 检查 Redis `inference:progress` 与 `inference:source_done`，确保启用模块进度已覆盖 `[start_sec, end_sec]` 后，从 `{result_dir}/{source}/{source}_key_moments.json` 汇总 `voice`、`tracker`、`gaze`、`behavior` 证据。
+3. **显存隔离与直推**：`QwenEvaluator` 按 `app.gpu_map.evaluation` 启动独立子进程加载本地 `evaluation.model_path`（强制离线 `HF_HUB_OFFLINE=1`），经 `direct_fn` 流式推送 `segment_report_stream` 与终态 `segment_report`（前端播放进度到达流程结束时刻即放行，超时 60s 强放行），**进程退出即回收全部约 16GB 显存**。
+4. **落盘产物**：流程证据事实写入 `{result_dir}/evaluation/extracted_{flow_type}_{flow_id}.json`；模型原始输出与结构化结果写入 `{result_dir}/qwen/`。
 
-## 配置与接口
+## 生产运维与降级说明
 
-- [config.yaml](../config.yaml) 中 `evaluation.model_path` 指定本地 Qwen3 模型权重目录，`app.gpu_map.evaluation` 指定推理 GPU。
-- 前后端流式报告消息格式详见 [API.md](../API.md)；前端打字机与报告卡片消费实现见 [frontend/README.md](../frontend/README.md)。
+- **模块关闭降级**：在 [config.yaml](../config.yaml) 将 `modules.evaluation: false` 后，Web 进程不创建评估编排器，流程结束后直接跳过大模型推理，可将单卡或低显存环境的显存需求显著降低。
+- **离线权重路径**：生产环境须提前就位 `Qwen3-8B` 权重，禁止运行期依赖外网下载。
+- 前后端消息格式见 [API.md](../API.md)，前端展示实现见 [frontend/README.md](../frontend/README.md)。
+
+## 本地验证
+
+```bash
+python3 -m compileall -q evaluation
+```

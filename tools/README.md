@@ -1,21 +1,35 @@
 # 仓库工具脚本（`tools`）
 
-`tools/` 存放独立于在线推理主链路的运维标定脚本与静态门禁工具，可直接在项目根目录通过 `python3` 运行。
+## 定位与职责边界
 
-## 脚本清单
+`tools/` 提供独立于在线推理主链路的**离线标定工具**与**CI 静态门禁检查器**，所有脚本均可在仓库根目录直接通过 `python3` 运行，不参与在线服务进程调度。
 
-| 脚本 | 用途 | 关键参数 / 规则 |
-|---|---|---|
-| `calibrate_anchors.py` | 根据视频中人脸身份锁定期间的人体中心中位数自动标定工位基准点（`anchor`） | `--video`（必填）、`--room`（默认 `"1"`）、`--frames`（默认 `900`）、`--config`（默认 `config.yaml`） |
-| `check_no_comments.py` | CI 静态门禁：扫描全仓源码与配置，禁止保留普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | 放行 Python docstring、前端 TSDoc（`/** ... */`）与 `*.d.ts` 的 `/// <reference ... />`；无违例退出 `0`，否则退出 `1` |
-| `check_docs.py` | CI 文档与 SVG 门禁：校验各目录 `README.md`、源码与 `assets/*.svg` 清单、陈旧目录树、相对链接、`config.yaml` 覆盖及 SVG XML/字号（≥ 20px）；支持 `--pr-diff BASE HEAD` | 无 `--pr-diff` 时违例退出 `1`；`--pr-diff` 仅输出 `::warning::` 提醒并退出 `0` |
+## 目录
 
-## 常用命令
-
-```bash
-python3 tools/calibrate_anchors.py --video data/videos/camFRONT.mpg --room 1 --frames 900
-python3 tools/check_no_comments.py
-python3 tools/check_docs.py
+```text
+tools/
+├── calibrate_anchors.py   # 根据视频身份锁定轨迹自动计算工位基准点（anchor）
+├── check_no_comments.py   # 全仓源码与配置零普通注释门禁检查器
+└── check_docs.py          # 目录 README、源码/SVG 清单、死链、配置覆盖与 SVG 字号门禁
 ```
 
-`calibrate_anchors.py` 输出可直接填入 [data/workstations.json](../data/workstations.json) 的 `rooms.<room>.<身份>.anchor`。`check_no_comments.py` 与 `check_docs.py` 均已接入 [.github/workflows/lint.yml](../.github/workflows/lint.yml)，并分别附带单元测试 [tests/test_check_no_comments.py](../tests/test_check_no_comments.py) 与 [tests/test_check_docs.py](../tests/test_check_docs.py)。
+## 脚本职责与规则
+
+| 脚本 | 核心能力 | 关键参数与退出语义 |
+|---|---|---|
+| `calibrate_anchors.py` | 读取身份锁定期间人形中心坐标中位数输出工位 `anchor` | `--video`（必填）、`--room`（默认 `"1"`）、`--frames`（默认 `900`）、`--config`（默认 `config.yaml`） |
+| `check_no_comments.py` | 词法级扫描全仓源码与配置，禁止 `#`、`//`、非 JSDoc `/* */`、`<!-- -->`；放行 docstring、TSDoc、`*.d.ts` 指令与 `.sh` shebang | 无违例退出 `0`，检出违例退出 `1` |
+| `check_docs.py` | 校验 14 个受管目录 `README.md`、源码/`assets/*.svg` 清单覆盖、目录树陈旧项、相对死链、`config.yaml` 14 个顶层配置段覆盖，以及 SVG XML 合法性、零注释、无脚本与 `font-size ≥ 20px` | 默认模式违例退出 `1`；`--pr-diff BASE HEAD` 仅输出 `::warning::` 同步提醒并退出 `0` |
+
+## 生产运维与扩展约束
+
+- `calibrate_anchors.py` 输出坐标用于人工核对并写入 [data/workstations.json](../data/workstations.json) 的 `rooms.<room>.<身份>.anchor`。
+- `check_no_comments.py` 与 `check_docs.py` 均为 [.github/workflows/lint.yml](../.github/workflows/lint.yml) 的 CI 强制门禁；新增受管目录或配置校验规则时，须同步补充 [tests/README.md](../tests/README.md) 对应单元测试。
+
+## 本地验证
+
+```bash
+python3 tools/check_no_comments.py
+python3 tools/check_docs.py
+python3 -m unittest tests/test_check_no_comments.py tests/test_check_docs.py -v
+```
