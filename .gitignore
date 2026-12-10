@@ -40,6 +40,8 @@ frontend/tsconfig.tsbuildinfo
 !README.md
 !API.md
 !命名规范.md
+!AGENTS.md
+!CLAUDE.md
 
 _bench_*.py
 _prof_*.py

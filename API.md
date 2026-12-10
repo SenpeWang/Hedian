@@ -1,6 +1,6 @@
 # 接口文档
 
-> **文档版本** 1.2.0 ｜ **适用代码** `main` @ `bb12580` ｜ **最后更新** 2026-10-18
+> **文档版本** 1.3.0 ｜ **适用代码** `main` ｜ **最后更新** 2026-12-10
 
 本文档描述核电站监护制合规检测系统**各层之间的接口契约**，是前后端、
 模块间协作的基准。**任何接口改动必须同步更新本文档**（见 §1.4）。
@@ -17,7 +17,7 @@
 - [六、Redis 结构](#六redis-结构)
 - [七、事件总线](#七事件总线)
 - [八、前端类型契约](#八前端类型契约)
-- [九、变更记录](#九变更记录)
+- [九、当前版本](#九当前版本)
 - [附录 A：错误码](#附录-a错误码)
 - [附录 B：术语表](#附录-b术语表)
 
@@ -85,10 +85,10 @@
 └────────┘                     └──────┬───────┘                └────────┘   └──────────┘
                                       │ Redis
                                       ▼
-                        ┌─────────────────────────────┐
-                        │ 感知模块（各自独立子进程）   │
-                        │ tracker · gaze · voice · behavior │
-                        └─────────────────────────────┘
+                        ┌─────────────────────────────────────────────┐
+                        │ 感知模块（子进程 / 内嵌协同）               │
+                        │ tracker(含 gaze·identity) · voice · behavior │
+                        └─────────────────────────────────────────────┘
 ```
 
 **设计要点**：感知模块之间**只经事件主题耦合，互不感知彼此实现** ——
@@ -288,7 +288,7 @@ curl -X POST http://<host>:<port>/start
 
 ```json
 { "modules": { "voice": true, "tracker": true, "gaze": true,
-               "behavior": true, "evaluation": true,
+               "identity": true, "behavior": true, "evaluation": true,
                "personnel_status": true, "info_notice": true } }
 ```
 
@@ -303,7 +303,7 @@ curl -X POST http://<host>:<port>/start
 流式返回视角源视频，**支持 HTTP Range 请求（206）**，供播放器分段拉取与硬解，
 并保留原生音轨。
 
-**文件解析顺序**：`data/videos/<front|pop>.mp4` → `data/videos/<front|pop>.mpg`
+**文件解析顺序**：`data/videos/cam<FRONT|POP>.mp4` → `data/videos/cam<FRONT|POP>.mpg`（硬编码文件名，不读取 `config.yaml` 的 `videos.*`）
 
 | 情况 | 响应 |
 |---|---|
@@ -361,8 +361,8 @@ curl -X POST http://<host>:<port>/start
 |---|---|---|
 | `status` | 建连后补发快照 | `totalDuration` · `globalSec` · `status` |
 | `done` | 流水线结束或用户停止 | `tag` · `data.reason` |
-| `segment_report_stream` | 评估流式输出 | `flow_id` · `chunk` |
-| `segment_report` | 评估终态 | `flow_id` · `flow_type` · `score` · `report_text` · `flow_continue_sec` |
+| `segment_report_stream` | 评估流式输出 | `localSec` · `tag` · `data`（含 `flow_id` · `chunk`） |
+| `segment_report` | 评估终态 | `localSec` · `tag` · `data`（含 `flow_id` · `flow_type` · `score` · `report_text` · `flow_continue_sec`） |
 | *（无 `source`）* | 推理过程中持续推送 | **batch**，见下 |
 
 #### 5.3.1 batch —— 结构化数据批次
@@ -407,7 +407,7 @@ curl -X POST http://<host>:<port>/start
 | `behavior` | 系统通知栏 · 事件流 | **跟画面** | 与流程事件合并为一条按时刻排序的时间线 |
 | `tracking` / `gaze` | 系统通知栏 · **状态量** | **实时**（收到即显示） | 监控者需立刻看到异常，不被播放进度卡住 |
 | `voice` | 实时字幕面板 | 跟画面 | 按秒归并，命中关键词高亮 |
-| *（报告两条）* | 流程评价面板 | 打字机逐字揭示 | 见 §5.3.4 |
+| *（报告两条）* | 流程评价面板 | 打字机逐字揭示 | 见 §5.3 |
 
 > ⚠️ **两类语义必须区分**：**状态量**实时；**事件流**跟画面。
 > 混用会导致「监控数值滞后」或「流程标记与画面错位」。
@@ -492,7 +492,7 @@ Redis 是跨进程通信骨干。**模块间只经事件主题耦合，不直接
 | `module:events:{topic}` | Stream | `payload`（JSON `{type,data,ts}`） | 事件总线（见 §7） | 无 |
 
 **细粒度命名**：`inference:progress` 的 field 采用 `大类.细粒度`（如
-`tracker.tracking`、`behavior.video_pop`、`gaze`、`voice`），便于按模块聚合查询。
+`tracker.tracking`、`behavior.video_pop`、`gaze.gaze`、`voice.voice`、`identity.identity`），便于按模块聚合查询。
 
 ---
 
@@ -506,14 +506,17 @@ Redis 是跨进程通信骨干。**模块间只经事件主题耦合，不直接
 | `VOICE_KEY_MOMENT` | `voice.key_moment` | voice | supervision · self_ticket · normal_comm · info_notice |
 | `TRACKER_PROXIMITY` | `tracker.proximity` | tracker | supervision |
 | `TRACKER_HEADCOUNT` | `tracker.headcount` | tracker | personnel_status |
-| `BEHAVIOR_HAND_RAISED` | `behavior.hand_raised` | behavior | supervision · info_notice |
+| `BEHAVIOR_HAND_RAISED` | `behavior.hand_raised` | behavior（由 tracker 触发落盘并发布） | supervision · info_notice · behavior |
 | `BEHAVIOR_FINGER_SCREEN` | `behavior.finger_screen` | behavior | supervision |
 | `BEHAVIOR_FINGER_FILE` | `behavior.finger_file` | behavior | supervision |
+| `GAZE_ATTENTION` | `gaze.attention` | gaze | info_notice |
 | `GAZE_ALERT` | `gaze.alert` | gaze | personnel_status |
+| `IDENTITY_ROLE` | `identity.role` | identity（独立进程模式） | — |
+| `IDENTITY_AWAY` | `identity.away` | tracker / identity | personnel_status |
 | `FLOW_STARTED` | `flow.started` | 各规则状态机 | inference_sync · flow_recorder · 评估器 · tracker · gaze |
 | `FLOW_ENDED` | `flow.ended` | 各规则状态机 | 同上 |
 | `RULE_KEY_MOMENT` | `rule.key_moment` | 规则层 | tracker |
-| `SAVE_KEY_MOMENTS` | `save.key_moments` | 评估器 | 各模块（经 `BaseModule` 统一订阅） |
+| `SAVE_KEY_MOMENTS` | `save.key_moments` | 预留触发 | 各模块（经 `BaseModule` 统一订阅） |
 | *（非 `EventTopic`）* | `pipeline.start` | http_server | main |
 
 **消息格式**（写在 `module:events:{topic}` Stream）：
@@ -564,7 +567,7 @@ publish / subscribe —— 发布方与订阅方互不感知彼此实现。
 
 ## 九、当前版本
 
-**文档版本** 1.2.0 ｜ **适用代码** `main` @ `f7585ee`
+**文档版本** 1.3.0 ｜ **适用代码** `main` ｜ **最后更新** 2026-12-10
 
 ---
 
@@ -572,8 +575,8 @@ publish / subscribe —— 发布方与订阅方互不感知彼此实现。
 
 | HTTP | `error` 内容 | 触发条件 | 处理建议 |
 |---|---|---|---|
-| `404` | `front video not found` | `data/videos/front.{mp4,mpg}` 均不存在 | 检查视频文件与 `config.yaml` 的 `videos` 配置 |
-| `404` | `pop video not found` | 同上（pop） | 同上 |
+| `404` | `front video not found` | `data/videos/camFRONT.{mp4,mpg}` 均不存在 | 检查 `data/videos/` 下视频文件命名 |
+| `404` | `pop video not found` | `data/videos/camPOP.{mp4,mpg}` 均不存在 | 同上 |
 | `422` | （FastAPI 内建结构） | 请求参数格式不合法 | 检查请求构造 |
 
 > 控制类接口的业务状态**不通过 HTTP 状态码表达**，详见 §3.2。

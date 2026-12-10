@@ -8,7 +8,7 @@
 |------|------|
 | 前端 | Vue 3 · TypeScript · Vite · ESLint + Prettier · MSE 流式播放 |
 | 感知 | YOLO11 检测 · YOLO26s 姿态 · OC-SORT 跟踪 · MediaPipe 指向手势 · Qwen3-ASR 流式语音对齐 · Qwen3-8B 评估 |
-| 代码规模 | 57 个 Python 文件 / 约 16,000 行 · 27 个前端源文件 / 约 2,600 行 |
+| 代码规模 | 80 个 Python 文件 / 约 19,900 行 · 27 个前端源文件 / 约 2,600 行 |
 
 ---
 
@@ -126,16 +126,17 @@ flowchart LR
 
 | 模型名称 | 作用 | 路径 |
 |---|---|---|
-| `yolo11_MOT.pt` | 人员检测 | `/home/wangshengping/Hedian/A_DemoSrc/models/detection/yolo11_MOT.pt` |
-| `yolo26s-pose.pt` | 姿态估计 | `/home/wangshengping/Hedian/A_DemoSrc/models/detection/yolo26s-pose.pt` |
-| `detect_4class.pt` | 行为检测主模型 | `/home/zhanhaoliang/hedian-2/models/behavior/detect_4class.pt` |
-| `pose.pt` | 行为角色判别姿态模型 | `/home/zhanhaoliang/hedian-2/models/behavior/pose.pt` |
-| `detect_3class_union.pt` | 可选并集召回模型，补手框召回 | `/home/zhanhaoliang/hedian-2/models/behavior/detect_3class_union.pt` |
-| `yolov8n_head.onnx` | 头部检测 | `/home/wangshengping/Hedian/A_DemoSrc/models/gaze/yolov8n_head.onnx` |
-| `gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` | 视线估计 | `/home/wangshengping/Hedian/A_DemoSrc/models/gaze/gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` |
-| `Qwen3-8B` | 合规评估主模型 | `/home/wangshengping/Hedian/A_DemoSrc/models/evaluation/Qwen3-8B` |
-| `Qwen3-ASR-0.6B-finetuned-v570e` | 语音转录，微调权重 v570e | `/home/yehaomin/asr/models/Qwen3-ASR-0.6B-finetuned-v570e` |
-| `Qwen3-ForcedAligner-0___6B` | 字词级对齐 | `/home/wangshengping/Hedian/A_DemoSrc/models/voice/qwen/Qwen3-ForcedAligner-0___6B` |
+| `best_nuclear.pt` | 人员检测（`tracker.detection.weights`） | `models/detection/best_nuclear.pt` |
+| `pose.pt` | 姿态估计（`tracker.detection.pose_model`） | `models/detection/pose.pt` |
+| `detect_4class.pt` | 行为检测主模型（`behavior.detection.weights`） | `models/behavior/detect_4class.pt` |
+| `pose.pt` | 行为角色判别姿态模型（`behavior.detection.pose_model`） | `models/behavior/pose.pt` |
+| `detect_3class_union.pt` | 可选并集召回模型，补手框召回 | `models/behavior/detect_3class_union.pt` |
+| `yolov8n_head.onnx` | 头部检测（`gaze.head_model`） | `models/gaze/yolov8n_head.onnx` |
+| `gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` | 视线估计（`gaze.gaze_model`） | `models/gaze/gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx` |
+| `buffalo_l` | 人脸识别模型（`identity.face.model_name`） | InsightFace 缓存或 `models/identity/` |
+| `Qwen3-8B` | 合规评估主模型（`evaluation.model_path`） | `models/evaluation/Qwen3-8B` |
+| `Qwen3-ASR-0.6B-finetuned-v570e` | 语音转录（微调权重 v570e，按 `voice.model_path` 配置） | `models/voice/...`（或本机权重路径） |
+| `Qwen3-ForcedAligner-0.6B` | 字词级对齐（`voice.aligner_path`） | `models/voice/qwen/Qwen3-ForcedAligner-0.6B` |
 
 - Qwen 系列为公开模型，也可从 ModelScope / HuggingFace 获取或换取其他模型。
 - YOLO 系列为项目训练产物，需自行训练或使用项目方提供的权重。
@@ -146,10 +147,10 @@ flowchart LR
 
 | 路径 | 说明 |
 |------|------|
-| `videos/camFRONT.mpg` | 正面视角视频，操作人 / 监护人入镜 |
+| `videos/camFRONT.mpg` | 正面视角视频（含音轨，语音模块经 ffmpeg 管道直接抽取） |
 | `videos/camPOP.mpg` | 操作盘视角视频 |
-| `videos/camFRONT_audio.wav` | 正面视角音频轨 |
-| `ROI.json` | 关键区域标注，关注度判定依据 |
+| `workstations.json` | 机室工位基准点与判定多边形（已随仓库入库） |
+| `ROI.json` / `ROI_room{id}.json` | 关键区域标注，关注度判定依据 |
 | `results/` | 推理结果输出目录（需可写，自动创建） |
 
 样本数据为本项目自采，无法随仓库发布。替换为自有视频后须同步修改 `config.yaml` 的 `videos.*`。
@@ -233,13 +234,14 @@ pkill -f main.py                            # 直接结束服务
 | 字段 | 默认 | 说明 |
 |------|------|------|
 | `app.port` | `5002` | Web 服务端口 |
-| `app.gpu_map` | tracker=0；voice / behavior / evaluation=1 | **单卡环境请将值 `"1"` 改为 `"0"`**；双卡部署时 tracker 独占 GPU 0，voice / behavior 与约 16GB 的 evaluation 共置 GPU 1 |
+| `app.gpu_map` | tracker/identity=0；voice / behavior / evaluation=1 | **单卡环境请将值 `"1"` 改为 `"0"`**；双卡部署时 tracker/identity 占用 GPU 0，voice / behavior 与约 16GB 的 evaluation 共置 GPU 1 |
 | `app.gpu_default` | `"0"` | `gpu_map` 未覆盖模块的回退值，含 CLI `--gpu` |
 | `app.fps` | `30.0` | 帧率基准 |
 | `redis.host` / `port` / `db` | `localhost` / `6379` / `0` | Redis 连接 |
 | `paths.data_root` | `data` | 数据根目录 |
 | `paths.model_root` | `models` | 模型根目录 |
 | `paths.result_root` | `data/results` | 结果输出目录 |
+| `scene.*` | `room_id=1` / `workstations.json` | 机室编号、工位配置与 ROI 路径 |
 | `videos.front` / `pop` | `data/videos/camFRONT.mpg` / `camPOP.mpg` | 输入视频路径（front 与 pop 可指向同一文件） |
 | `voice.sentence_gap_sec` | `1.0` | 句边界停顿阈值，**必须 ≥ `vad_min_silence_sec(0.8)`**，否则岗位词会被句边界切开 |
 | `voice.model_path` / `aligner_path` | 见仓库 | 语音模型路径 |
@@ -257,6 +259,7 @@ pkill -f main.py                            # 直接结束服务
 | `gaze.*` | 见仓库 | 头部与视线模型路径（`head_model` / `gaze_model`）、关注度置信度、热力图与头部尺寸参数 |
 | `behavior.detection.*` | 见仓库 | 指向检测的模型路径、跳帧与裁剪放大、四指角度阈值、四分类置信度融合与并集召回参数 |
 | `behavior.finger_screen.*` / `finger_file.*` | 见仓库 | 目标归属阈值（机箱重叠比与距离 / 文件包含比）与事件去重（合并秒数 / 角色冷却 / 宽限帧 / 防抖帧） |
+| `identity.*` | `embedded: true` | 人脸识别与工位在岗/离岗防抖参数（默认内嵌于 `tracker` 进程） |
 | `evaluation.model_path` | `models/evaluation/Qwen3-8B` | 合规评估大模型权重路径 |
 | `modules.*` | `true` | 各感知模块开关（含 `evaluation`），未备齐资源的模块可置 `false`；关停的模块会自动从对齐 `expected_sources` 中剔除，不拖住 `done` 判定 |
 | `rules.*` | `true` | 各规程状态机开关（含 `normal_comm`） |
@@ -337,6 +340,8 @@ VOICE_KEY_MOMENT 事件（key_moment + keys） → 规程状态机
 ├── config.yaml             # 全部运行参数
 ├── requirements.txt        # Python 依赖
 ├── API.md                  # 接口文档（HTTP / WebSocket / Redis / 事件主题）
+├── AGENTS.md               # AI IDE 编码与文档双层约束（浅层门禁 + 深层边界）
+├── CLAUDE.md               # Claude Code 协作入口（指向 AGENTS.md）
 ├── 命名规范.md              # 命名规范
 │
 ├── core/                   # 事件总线 / 推理流 / 同步对齐 / 可视化编码
@@ -354,8 +359,28 @@ VOICE_KEY_MOMENT 事件（key_moment + keys） → 规程状态机
 │   └── src/api/            # 管线接口封装
 │
 ├── models/                 # 模型权重（自备，不入库）
-└── data/                   # 视频与结果（自备，不入库）
+├── tools/                  # 标定脚本、禁注释与文档一致性检查工具
+├── tests/                  # 离线纯逻辑单元测试套件
+└── data/                   # 视频与结果（自备，不入库，workstations.json 除外）
 ```
+
+### 各目录使用文档
+
+| 目录 | 说明 | 文档 |
+|---|---|---|
+| `core/` | 事件总线、推理流同步、原子存储、fMP4 编码与几何工具 | [core/README.md](core/README.md) |
+| `modules/` | 多模态感知层总览与进程拓扑 | [modules/README.md](modules/README.md) |
+| `modules/tracker/` | 前置视角多目标跟踪、场景加载与调度编排 | [modules/tracker/README.md](modules/tracker/README.md) |
+| `modules/gaze/` | 头部检测、视线估计、ROI 分类与关注度判定 | [modules/gaze/README.md](modules/gaze/README.md) |
+| `modules/identity/` | 人脸身份锁定与工位离岗状态机 | [modules/identity/README.md](modules/identity/README.md) |
+| `modules/behavior/` | 举手检测与操作台指向屏幕/文件检测 | [modules/behavior/README.md](modules/behavior/README.md) |
+| `modules/voice/` | 流式语音采集、切片、ASR 转录与跨段成句 | [modules/voice/README.md](modules/voice/README.md) |
+| `rules/` | 监护/自唱票/信息通报/普通沟通/人员状态规则与记录器 | [rules/README.md](rules/README.md) |
+| `evaluation/` | 流程数据提取与 Qwen3 大模型合规评估 | [evaluation/README.md](evaluation/README.md) |
+| `web/` | FastAPI 路由、WebSocket 推送与视觉流转发 | [web/README.md](web/README.md) |
+| `frontend/` | Vue 3 + TypeScript + Vite 前端界面与 MSE 播放内核 | [frontend/README.md](frontend/README.md) |
+| `tools/` | 工位基准标定、全仓禁注释与文档一致性检查工具 | [tools/README.md](tools/README.md) |
+| `tests/` | 标准库 `unittest` 单元测试套件与运行说明 | [tests/README.md](tests/README.md) |
 
 ---
 
@@ -364,7 +389,7 @@ VOICE_KEY_MOMENT 事件（key_moment + keys） → 规程状态机
 | 现象 | 排查方向 |
 |------|----------|
 | 启动即报模型路径不存在 | 核对 `voice.model_path` / `aligner_path` 与实际目录名是否一致（下划线 vs 点号） |
-| `/api/video/front` 返回 404 | `data/videos/` 下缺少 `camFRONT.mp4` 或 `.mpg`，或 `videos.front` 指向的文件不存在 |
+| `/api/video/front` 返回 404 | `data/videos/` 下缺少硬编码文件名 `camFRONT.mp4` 或 `camFRONT.mpg` |
 | 显存溢出 / 进程被杀 | 单卡环境：把 `gpu_map` 中的 `"1"` 改为 `"0"`，或关闭 `modules.*` 中的高耗模块（注意约 16GB 的 evaluation 与 voice / behavior 共置 GPU 1，需为整卡留足显存） |
 | 岗位词（如"二回路"）在转录文本中被切开 | 确认 `sentence_gap_sec ≥ vad_min_silence_sec`；`protected_words` 保持 `null`（自动派生） |
 | "收到"被切成"收 / 到" | 确认 `voice.segmenter: silence_vad` 且 `vad_split_search_sec` 生效（能量最低点切分 + 跨段成句） |
@@ -396,7 +421,7 @@ VOICE_KEY_MOMENT 事件（key_moment + keys） → 规程状态机
 ### 开发规范
 
 - **代码风格**：Python **基于 PEP 8 并遵循 Google Python Style Guide**（4 空格缩进、行宽 ≤ 120 列、 snake_case 命名、类型注解完整，docstring 使用 Google 风格的 `Args` / `Returns` 段）；前端使用 ESLint + Prettier 统一风格（配置已随仓库提供：`frontend/eslint.config.js`、`frontend/.prettierrc`），提交前确认 `npm run lint` 与 `npx prettier --check 'src/**/*.{ts,vue}'` 均无告警。
-- **CI 门禁**（`.github/workflows/lint.yml`）：Python 跑 `ruff check .`（规则集 `E`/`W`/`F`，`line-length = 120`、`target-version = "py310"`，配置见 `pyproject.toml`）、`compileall` 语法检查（覆盖 `main.py`、`core`、`modules`、`evaluation`、`rules`、`web`、`tools`、`tests`）、`python tools/check_no_comments.py`（禁止普通注释检查）以及 `python -m unittest discover -s tests -v`（单元测试）；前端跑 ESLint + `vue-tsc` 类型检查 + `vite build`。per-file-ignores：`main.py` 与 `tools/calibrate_anchors.py` 忽略 `E402`（入口脚本需先注入 `sys.path` 再导入）；`evaluation/qwen_evaluator.py` 忽略 `E501`（长中文 prompt 模板不折行）。
+- **CI 门禁**（`.github/workflows/lint.yml`）：Python 跑 `ruff check .`（规则集 `E`/`W`/`F`，`line-length = 120`、`target-version = "py310"`，配置见 `pyproject.toml`）、`compileall` 语法检查（覆盖 `main.py`、`core`、`modules`、`evaluation`、`rules`、`web`、`tools`、`tests`）、`python tools/check_no_comments.py`（禁止普通注释检查）、`python tools/check_docs.py`（文档一致性与死链检查；PR 附带 `--pr-diff` 同步提醒）以及 `python -m unittest discover -s tests -v`（单元测试）；前端跑 ESLint + `vue-tsc` 类型检查 + `vite build`。per-file-ignores：`main.py` 与 `tools/calibrate_anchors.py` 忽略 `E402`（入口脚本需先注入 `sys.path` 再导入）；`evaluation/qwen_evaluator.py` 忽略 `E501`（长中文 prompt 模板不折行）。相关 AI 协作与文档同步规则见 [AGENTS.md](AGENTS.md)。
 - **组件命名**：Vue 组件使用 PascalCase（如 `VideoPanel.vue`）；组合式函数以 `use` 前缀驼峰命名（如 `usePlayback.ts`、`useNotify.ts`）；其余变量与函数统一 camelCase。
 - **提交规范**：遵循 [Conventional Commits](https://www.conventionalcommits.org/)，并遵守原子提交 —— 详见下方「提交规范」一节。
 - **注释规范**：仓库所有源码与配置文件**禁止出现普通注释**（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），避免注释与代码实现不一致；仅允许保留 Python docstring（关键函数补 Google 风格 `Args` / `Returns` 段）、前端导出的 TSDoc（`/** ... */`，含 `@param` / `@returns`）以及 `frontend/src/env.d.ts` 中的 `/// <reference types="vite/client" />` 编译器指令。
@@ -428,7 +453,7 @@ git clone https://github.com/SenpeWang/Hedian.git
 git checkout -b feature/new-feature
 
 # 3. 提交更改
-git commit -m "feat: 添加新功能描述"
+git commit -m "feat(core): 添加新功能描述"
 
 # 4. 推送分支
 git push origin feature/new-feature
