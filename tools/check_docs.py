@@ -28,6 +28,7 @@ MANAGED_PY_DIRS: Tuple[str, ...] = (
     "web",
     "tools",
     "tests",
+    "tests/integration",
 )
 
 MANAGED_ALL_DIRS: Tuple[str, ...] = MANAGED_PY_DIRS + ("frontend", "assets")
@@ -381,10 +382,11 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> List[str]:
         for rel_dir in dirs_by_specificity:
             prefix = f"{rel_dir}/"
             if rel_path.startswith(prefix) and rel_path != f"{rel_dir}/README.md":
-                if rel_dir == "modules" and any(
-                    rel_path.startswith(f"{sub}/")
-                    for sub in MANAGED_PY_DIRS
-                    if sub.startswith("modules/")
+                if any(
+                    sub != rel_dir
+                    and sub.startswith(prefix)
+                    and rel_path.startswith(f"{sub}/")
+                    for sub in MANAGED_ALL_DIRS
                 ):
                     continue
                 touched_dirs.add(rel_dir)

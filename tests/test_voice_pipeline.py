@@ -17,6 +17,14 @@ from modules.voice.sentence_assembler import (
     tail_breaks_protected_word,
     tail_is_protected_prefix,
 )
+from modules.voice.speech_transcriber import (
+    apply_corrections,
+    normalize_devices_in_text,
+    normalize_qwen_results,
+    normalize_spoken_text,
+    process_transcribed_words,
+)
+from modules.voice.streaming_source import PcmRing, is_live_source
 
 
 class TestSentenceAssembler(unittest.TestCase):
@@ -108,6 +116,95 @@ class TestSegmenters(unittest.TestCase):
         self.assertEqual(len(segments), 1)
         self.assertLess(segments[0].start, 0.65)
         self.assertGreater(segments[0].end, 1.15)
+
+
+class TestVoiceTextAndRing(unittest.TestCase):
+    """文本纠错、设备码归一、词序提取不变量与 PcmRing 单元测试."""
+
+    def test_corrections_and_device_code_normalization(self) -> None:
+        """最长纠错优先、标点压缩与 5 类设备码严格长度校验."""
+        corrected = apply_corrections("请调监控，合适正确，，，谢谢大家")
+        self.assertEqual(corrected, "请求监护，核实正确。")
+
+        self.assertEqual(normalize_spoken_text("EES零零幺PO"), "1EAS001PO")
+        self.assertEqual(normalize_spoken_text("T1RPR零零二"), "T1RPA002")
+
+        text_ok = normalize_devices_in_text(
+            "检查1EAS零零幺PO和T1RPR零零二及LCO一.二.三"
+        )
+        self.assertIn("1EAS001PO", text_ok)
+        self.assertIn("T1RPA002", text_ok)
+        self.assertIn("LCO1.2.3", text_ok)
+
+        invalid_len = normalize_devices_in_text("操作1EAS01泵")
+        self.assertIn("1EAS01", invalid_len)
+
+    def test_normalize_qwen_results_and_word_order_invariant(self) -> None:
+        """ASR 结果归一化与 process_transcribed_words 词序及保护词不变量."""
+        obj_res = type(
+            "Res",
+            (),
+            {
+                "text": "一回路请讲",
+                "time_stamps": [
+                    {"text": "一回路", "start_time": 1.0, "end_time": 1.4},
+                    {"text": "请讲", "start_time": 1.5, "end_time": 1.9},
+                ],
+            },
+        )()
+        segs = normalize_qwen_results(obj_res, total_sec=3.0)
+        self.assertEqual(len(segs), 1)
+        self.assertEqual(segs[0]["start"], 1.0)
+        self.assertEqual(len(segs[0]["words"]), 2)
+
+        fallback_segs = normalize_qwen_results(
+            [{"text": "纯文本段", "time_stamps": []}], total_sec=4.2
+        )
+        self.assertEqual((fallback_segs[0]["start"], fallback_segs[0]["end"]), (0.0, 4.2))
+
+        reversed_order = process_transcribed_words(
+            [
+                {"word": "收到", "start": 1.0, "end": 1.2},
+                {"word": "一回路", "start": 1.2, "end": 1.5},
+                {"word": "请讲", "start": 1.5, "end": 1.8},
+            ],
+            sentence_gap_sec=1.0,
+        )
+        self.assertEqual(
+            [ev["key_moment"] for ev in reversed_order],
+            ["收到", "一回路", "请讲"],
+        )
+
+        protected_gap = process_transcribed_words(
+            [
+                {"word": "二", "start": 2.0, "end": 2.2},
+                {"word": "回路", "start": 3.5, "end": 3.9},
+                {"word": "请讲", "start": 4.0, "end": 4.3},
+            ],
+            sentence_gap_sec=1.0,
+        )
+        self.assertEqual(
+            [ev["key_moment"] for ev in protected_gap],
+            ["二回路", "请讲"],
+        )
+
+    def test_pcm_ring_slice_trim_and_live_detection(self) -> None:
+        """PcmRing 跨块按绝对秒切片、超窗裁剪与流协议判定."""
+        self.assertTrue(is_live_source("rtsp://192.168.1.10/live"))
+        self.assertTrue(is_live_source("HTTP://example.com/audio"))
+        self.assertFalse(is_live_source("/data/videos/camFRONT.mp4"))
+
+        ring = PcmRing(retain_sec=2.0, sample_rate=10)
+        for idx in range(4):
+            ring.append(np.full(10, float(idx + 1), dtype=np.float32))
+
+        self.assertAlmostEqual(ring.start_sec, 2.0)
+        self.assertAlmostEqual(ring.end_sec, 4.0)
+        sliced = ring.slice(1.5, 3.5)
+        self.assertEqual(len(sliced), 15)
+        self.assertTrue(np.allclose(sliced[:10], 3.0))
+        self.assertTrue(np.allclose(sliced[10:], 4.0))
+        self.assertEqual(len(ring.slice(10.0, 12.0)), 0)
 
 
 if __name__ == "__main__":

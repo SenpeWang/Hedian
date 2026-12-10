@@ -209,6 +209,81 @@ class TestRules(unittest.TestCase):
             ["recv_ack", "new_comm", "finalize"],
         )
 
+    def test_normal_comm_timeout_and_window_expiry(self) -> None:
+        """NormalCommRule 超过 3s 窗口不误触发及 50s 超时自动关闭."""
+        bus = FakeEventBus()
+        rule = self.NormalCommRule()
+        rule.subscribe_events(bus)
+        self.addCleanup(rule.reset)
+
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 10.0, "key_moment": "一回路", "keys": ["一回路"]},
+            timestamp=10.0,
+        )
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 14.5, "key_moment": "请讲", "keys": ["请讲"]},
+            timestamp=14.5,
+        )
+        self.assertFalse(rule.is_active())
+
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 20.0, "key_moment": "二回路", "keys": ["二回路"]},
+            timestamp=20.0,
+        )
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 21.0, "key_moment": "请讲", "keys": ["请讲"]},
+            timestamp=21.0,
+        )
+        self.assertTrue(rule.is_active())
+
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 72.0, "key_moment": "核实", "keys": ["核实"]},
+            timestamp=72.0,
+        )
+        self.assertFalse(rule.is_active())
+        ended = [
+            event["data"]
+            for event in bus.published
+            if event["type"] == self.EventTopic.FLOW_ENDED
+        ]
+        self.assertEqual(ended[-1]["end_source"], "timeout")
+
+    def test_info_notice_window_and_negative_attention(self) -> None:
+        """InfoNoticeRule 超过 5s 举手不关联，has_turned=False 不误计关注."""
+        bus = FakeEventBus()
+        rule = self.InfoNoticeRule()
+        rule.subscribe_events(bus)
+        self.addCleanup(rule.reset)
+
+        bus.publish(self.EventTopic.BEHAVIOR_HAND_RAISED, {"localSec": 1.0}, timestamp=1.0)
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 8.0, "key_moment": "信息通报"},
+            timestamp=8.0,
+        )
+        bus.publish(
+            self.EventTopic.GAZE_ATTENTION,
+            {"localSec": 10.0, "has_turned": False},
+            timestamp=10.0,
+        )
+        bus.publish(
+            self.EventTopic.VOICE_KEY_MOMENT,
+            {"localSec": 12.0, "key_moment": "通报完毕"},
+            timestamp=12.0,
+        )
+        ended = [
+            event["data"]
+            for event in bus.published
+            if event["type"] == self.EventTopic.FLOW_ENDED
+        ]
+        self.assertFalse(ended[-1]["content_checklist"]["raise_hand_and_shout"])
+        self.assertFalse(ended[-1]["content_checklist"]["others_attended"])
+
     def test_self_ticket_rule_flow_and_device_code(self) -> None:
         """SelfTicketRule 流程启动、设备码登记与新票顶掉旧票."""
         bus = FakeEventBus()

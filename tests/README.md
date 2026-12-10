@@ -1,22 +1,24 @@
-# 单元测试套件（`tests`）
+# 测试套件总览（`tests`）
 
 ## 定位与职责边界
 
-`tests/` 基于 Python 标准库 `unittest` 提供全仓**离线纯逻辑单元测试**，聚焦规程状态机、身份与离岗防抖、语音切片组装、行为几何手势、核心原子存储与静态门禁工具的契约验证。所有用例均运行于**无 GPU、无模型权重、无 Redis 实例、无 `cv2`/`torch`** 的纯 CPU 环境；涉及真实模型推理与双路媒体联调的端到端验收不在本目录范畴。
+`tests/` 基于 Python 标准库 `unittest` 分为**单元测试（`tests/test_*.py`）**与**端到端逻辑集成测试（`tests/integration/`）**两层：前者聚焦单模块算法与状态机边界，后者验证多模块跨边界串联协同（详细见 [integration/README.md](integration/README.md)）。全部用例均可在**无 GPU、无模型权重、无 Redis 服务、无 `cv2`/`torch`** 的环境中毫秒级执行；依赖真实硬件推流的联调不在本目录覆盖范围。
 
 ## 目录
 
 ```text
 tests/
-├── __init__.py                 # 测试包标记
-├── helpers.py                  # ensure_redis_stub / FakeEventBus / FakeRedis 轻量测试替身
-├── test_core.py                # 配置加载 / PathConfig / 几何 / 原子存储 / InferenceStream / VisEncoder / 延迟导出
-├── test_rules.py               # RuleRegistry / FlowEventRecorder / 五大规程状态机契约
+├── __init__.py                 # 单元测试包标记
+├── helpers.py                  # ensure_redis_stub / ensure_fastapi_stub / FakeEventBus / FakeRedis / FakeWebSocket / AsyncLoopRunner
+├── test_core.py                # 配置 / PathConfig / 几何 / 原子存储 / InferenceStream / InferenceSync / VisEncoder / 延迟导出
+├── test_rules.py               # RuleRegistry / FlowEventRecorder / 五大规程状态机契约（含超时与负向边界）
 ├── test_identity_and_gaze.py   # StationMonitor / RoleLock / GazeAttentionChecker / 场景加载
 ├── test_behavior_utils.py      # 几何距离 / IoU / PoseTools / PoseEMAFilter / judge_pointing
-├── test_voice_pipeline.py      # SentenceAssembler / 保护词辅助 / SilenceVad / FixedWindow 切片
+├── test_voice_pipeline.py      # SentenceAssembler / 纠错与设备码 / 词序不变量 / PcmRing / SilenceVad / FixedWindow
+├── test_evaluation_and_web.py  # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / EventBus 离线单测
 ├── test_check_no_comments.py   # tools/check_no_comments.py 多语言词法检查回归单测
-└── test_check_docs.py          # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
+├── test_check_docs.py          # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
+└── integration/                # 端到端跨模块逻辑集成测试套件（独立 discover，详见 integration/README.md）
 ```
 
 ## 测试原则与编写约定
@@ -31,6 +33,7 @@ tests/
 
 ```bash
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests/integration -v
 ```
 
 按单个测试模块执行：

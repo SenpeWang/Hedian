@@ -210,7 +210,7 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
             )
 
     def test_read_box_standard_extended_and_eof(self) -> None:
-        """_read_box 支持标准盒、64 位扩展长度与 size=0 延伸至 EOF."""
+        """_read_box 支持标准盒、64 位扩展长度、EOF 盒及截断头容错."""
         b1 = _make_box(b"ftyp", b"isom")
         ext_body = b"123456"
         b2 = struct.pack(">I", 1) + b"moof" + struct.pack(">Q", 16 + len(ext_body)) + ext_body
@@ -221,6 +221,7 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
         self.assertEqual(_read_box(buf), (b2, b"moof"))
         self.assertEqual(_read_box(buf), (b3, b"mdat"))
         self.assertIsNone(_read_box(buf))
+        self.assertIsNone(_read_box(io.BytesIO(b"\x00\x00\x00")))
 
     def test_lazy_package_exports(self) -> None:
         """core / modules 延迟导出保留完整 __all__ 契约."""
@@ -232,6 +233,83 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
         self.assertIn("VoiceModule", modules.__all__)
         with self.assertRaises(AttributeError):
             getattr(core, "NoSuchSymbolXYZ")
+
+
+class TestInferenceSyncLogic(unittest.TestCase):
+    """InferenceSync 核心对齐水位、pending 排序、坏 JSON 清理与游标推进单元测试."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        ensure_redis_stub()
+        from core.inference_sync import InferenceSync
+
+        cls.InferenceSync = InferenceSync
+
+    def test_compute_global_sec_filtering_rules(self) -> None:
+        """global_sec 仅取 expected 且未结束、未近片尾 source 的最小进度."""
+        import core.redis_conn
+
+        fake_redis = FakeRedis()
+        with patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis):
+            sync = self.InferenceSync(
+                expected_sources={"voice", "tracking", "gaze"},
+                total_sec=100.0,
+            )
+            fake_redis.hset("inference:progress", "tracker.tracking", "20.0")
+            fake_redis.hset("inference:progress", "tracker.gaze", "99.0")
+            fake_redis.hset("inference:progress", "voice.voice", "50.0")
+            fake_redis.hset("inference:progress", "behavior.video_pop", "5.0")
+            fake_redis.hset("inference:source_done", "voice.voice", "50.0")
+
+            self.assertEqual(sync._compute_global_sec(), 20.0)
+
+            fake_redis.hset("inference:source_done", "tracker.tracking", "20.0")
+            self.assertEqual(sync._compute_global_sec(), float("inf"))
+
+    def test_classify_parse_and_stream_cursor_advancement(self) -> None:
+        """乱序事件按 local_sec 排序分割，坏 JSON 被标记删除且游标不回读."""
+        import core.redis_conn
+
+        fake_redis = FakeRedis()
+        with patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis):
+            sync = self.InferenceSync(expected_sources={"voice"})
+            fake_redis.xadd(
+                "inference:results:all",
+                {
+                    "local_sec": "15.0",
+                    "payload": json.dumps({"source": "voice", "localSec": 15.0}),
+                },
+            )
+            fake_redis.xadd(
+                "inference:results:all",
+                {
+                    "local_sec": "5.0",
+                    "payload": json.dumps({"source": "voice", "localSec": 5.0}),
+                },
+            )
+            fake_redis.xadd(
+                "inference:results:all",
+                {"local_sec": "7.0", "payload": "{corrupt-json"},
+            )
+
+            entries = sync._read_stream_entries(count=10)
+            self.assertEqual(len(entries), 3)
+            sync._last_stream_id = entries[-1][0]
+            self.assertEqual(sync._read_stream_entries(count=10), [])
+
+            parsed, bad_ids = sync._parse_stream_entries(entries)
+            self.assertEqual(len(parsed), 2)
+            self.assertEqual(len(bad_ids), 1)
+
+            ready, pending, done_ids = sync._classify_events(parsed, 10.0)
+            self.assertEqual([item["localSec"] for item in ready], [5.0])
+            self.assertEqual([sec for sec, _, _ in pending], [15.0])
+            self.assertEqual(len(done_ids), 1)
+
+            sync._pending_events = pending
+            ready_next, pending_next, _ = sync._classify_events([], 20.0)
+            self.assertEqual([item["localSec"] for item in ready_next], [15.0])
+            self.assertEqual(pending_next, [])
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@
 4. **最小变更与禁止顺手重构**：只改动当前任务直接相关的文件与关联文档；禁止顺手重构无关代码、禁止擅自升级依赖（`requirements.txt` / `package.json`）、禁止未经授权执行 `git commit` / `git push` 或破坏性 Git 操作。
 5. **先读后改，不确定先问**：修改任意目录前先读目标目录 `README.md` 与实际源码；遇到规程语义歧义、破坏性接口变更或多种方案权衡时，先与用户确认再动手。
 6. **诚实验证，禁止造假**：改动核心逻辑须补充并跑通 `tests/` 离线单测（断言公开行为契约，禁止删用例或放宽断言）；若本地缺少 GPU、权重、`ruff` 或 `node_modules`，必须在回答中如实标明未运行项。
-7. **交付前必跑门禁**：完成编码后必须依次执行 `check_no_comments.py`、`check_docs.py`、`check_docs.py --working-tree`、`compileall` 与 `unittest`。
+7. **交付前必跑门禁**：完成编码后必须依次执行 `check_no_comments.py`、`check_docs.py`、`check_docs.py --working-tree`、`compileall`、单元测试与集成测试。
 
 ---
 
@@ -44,7 +44,7 @@
    - **唯一放行项**：Python docstring（Google 风格 `Args` / `Returns`，禁用于函数体内充当过程注释）、前端公开导出接口与组件 TSDoc（`/** ... */`）、`*.d.ts` 的 `/// <reference ... />` 指令以及 `.sh` 首行 shebang（`#!...`）。
 2. **文档结构、文件清单与 SVG 规范机械同步**
    - 由 [tools/check_docs.py](tools/check_docs.py) 在 CI 强制检查：
-     - 全部 14 个受管目录（`core/`、`modules/` 及其 5 个子模块、`rules/`、`evaluation/`、`web/`、`frontend/`、`tools/`、`tests/`、`assets/`）必须存在 `README.md` 且在根 [README.md](README.md) 导航表中可直达；
+     - 全部 15 个受管目录（`core/`、`modules/` 及其 5 个子模块、`rules/`、`evaluation/`、`web/`、`frontend/`、`tools/`、`tests/`、`tests/integration/`、`assets/`）必须存在 `README.md` 且在根 [README.md](README.md) 导航表中可直达；
      - 目录内实际源码文件（Python 目录 `*.py`、前端 `frontend/src/` 的 `*.ts`/`*.vue`/`*.css`、`assets/*.svg`）必须在对应 `<dir>/README.md` 中列出；
      - `<dir>/README.md` 的目录树代码块（`├──` / `└──`）中不能残留已删除或不存在的文件名；
      - 根文档与各目录 `README.md` 中的所有相对 Markdown 链接不得存在死链；
@@ -106,6 +106,7 @@ python3 tools/check_docs.py
 python3 tools/check_docs.py --working-tree
 python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests/integration -v
 ```
 
 前端变更时（需已安装 `frontend/node_modules`）：

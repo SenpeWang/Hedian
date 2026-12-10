@@ -21,4 +21,5 @@ python3 tools/check_docs.py
 python3 tools/check_docs.py --working-tree
 python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests/integration -v
 ```

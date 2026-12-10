@@ -293,7 +293,7 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 ├── web/                    # FastAPI 路由 / WebSocket 推送 / 视觉流转发
 ├── frontend/               # Vue 3 + TypeScript + Vite 前端界面与 MSE 播放内核
 ├── tools/                  # 工位标定脚本与静态门禁工具（禁注释 / 文档一致性）
-├── tests/                  # 离线纯逻辑 stdlib unittest 测试套件
+├── tests/                  # 离线纯逻辑 stdlib unittest 单元测试与 integration/ 集成测试套件
 ├── models/                 # 模型权重目录（自备，不入库）
 └── data/                   # 输入视频与输出目录（除 workstations.json 外不入库）
 ```
@@ -317,7 +317,8 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 | `web/` | FastAPI 路由、WebSocket 推送、视觉流转发与静态托管 | [web/README.md](web/README.md) |
 | `frontend/` | Vue 3 + TypeScript + Vite 前端工程与 MSE 双路锁步内核 | [frontend/README.md](frontend/README.md) |
 | `tools/` | 工位基准标定、全仓禁注释与文档/SVG 一致性检查工具 | [tools/README.md](tools/README.md) |
-| `tests/` | 标准库 `unittest` 离线单元测试套件与编写约定 | [tests/README.md](tests/README.md) |
+| `tests/` | 标准库 `unittest` 离线单元测试套件与分层规范 | [tests/README.md](tests/README.md) |
+| `tests/integration/` | 跨模块离线端到端逻辑集成测试套件（语音/同步/身份/行为） | [tests/integration/README.md](tests/integration/README.md) |
 
 ---
 
@@ -342,7 +343,7 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 - **双层协作约束**：任何改动必须遵守 [AGENTS.md](AGENTS.md)（浅层 CI 硬门禁 + 深层架构边界/时间轴不变量/文档与 SVG 同步矩阵）与 [命名规范.md](命名规范.md)。
 - **零普通注释红线**：源码与配置文件严禁普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring（Google 风格）、前端 TSDoc（`/** ... */`）、`*.d.ts` 指令与 `.sh` 首行 shebang。
 - **CI 门禁（`.github/workflows/lint.yml` & `commitlint.yml`）**：
-  - Python：`ruff check .`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、`python -m unittest discover -s tests -v`；
+  - Python：`ruff check .`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、并行独立 `单元测试`（`tests/`）与 `集成测试`（`tests/integration/`）；
   - 前端：`npm run lint`、`vue-tsc -b`、`vite build`（推荐补充 `npx prettier --check 'src/**/*.{ts,vue}'`）；
   - 提交格式：Conventional Commits `<type>(<scope>): <subject>`（简体中文祈使句、不加句号、一次提交只做一件事）。
 - **本地提交前自查命令**：
@@ -353,6 +354,7 @@ python3 tools/check_docs.py
 python3 tools/check_docs.py --working-tree
 python3 -m compileall -q main.py core modules evaluation rules web tools tests
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests/integration -v
 ```
 
 > 切勿提交 `frontend/dist/`、个人本机绝对路径、模型权重、视频或运行日志到版本库。

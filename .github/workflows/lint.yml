@@ -28,8 +28,8 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装 ruff 与测试依赖
-        run: pip install ruff pyyaml numpy
+      - name: 安装 ruff 与文档检查依赖
+        run: pip install ruff pyyaml
 
       - name: 语法检查(compileall)
         run: python -m compileall -q main.py core modules evaluation rules web tools tests
@@ -44,11 +44,44 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python tools/check_docs.py --pr-diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
 
+      - name: 代码规范检查(ruff)
+        run: ruff check .
+
+  unit-test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: 安装测试依赖
+        run: pip install pyyaml numpy
+
       - name: 单元测试(unittest)
         run: python -m unittest discover -s tests -v
 
-      - name: 代码规范检查(ruff)
-        run: ruff check .
+  integration-test:
+    name: 集成测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: 安装测试依赖
+        run: pip install pyyaml numpy
+
+      - name: 集成测试(unittest)
+        run: python -m unittest discover -s tests/integration -v
 
   frontend:
     name: 前端规范与构建
