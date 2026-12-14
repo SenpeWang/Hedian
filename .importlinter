@@ -1,0 +1,98 @@
+[importlinter]
+root_packages =
+    core
+    modules
+    rules
+    evaluation
+    web
+include_external_packages = True
+
+[importlinter:contract:core-no-upward-imports]
+name = Core infrastructure never imports upper layers
+type = forbidden
+source_modules =
+    core
+forbidden_modules =
+    modules
+    rules
+    evaluation
+    web
+
+[importlinter:contract:modules-no-upper-layers]
+name = Perception modules never import rules, evaluation, or web
+type = forbidden
+source_modules =
+    modules
+forbidden_modules =
+    rules
+    evaluation
+    web
+
+[importlinter:contract:rules-isolated]
+name = Rules layer never imports perception, evaluation, or web
+type = forbidden
+source_modules =
+    rules
+forbidden_modules =
+    modules
+    evaluation
+    web
+
+[importlinter:contract:evaluation-isolated]
+name = Evaluation layer never imports perception, rules, or web
+type = forbidden
+source_modules =
+    evaluation
+forbidden_modules =
+    modules
+    rules
+    web
+
+[importlinter:contract:web-isolated]
+name = Web layer never imports perception, rules, or evaluation
+type = forbidden
+source_modules =
+    web
+forbidden_modules =
+    modules
+    rules
+    evaluation
+
+[importlinter:contract:voice-independent]
+name = Voice perception module stays independent of visual perception modules
+type = forbidden
+source_modules =
+    modules.voice
+forbidden_modules =
+    modules.tracker
+    modules.gaze
+    modules.identity
+    modules.behavior
+
+[importlinter:contract:rules-concrete-independence]
+name = Concrete rule state machines do not import each other
+type = independence
+modules =
+    rules.supervision_rule
+    rules.self_ticket_rule
+    rules.personnel_status_rule
+    rules.info_notice_rule
+    rules.normal_comm_rule
+
+[importlinter:contract:pure-layers-no-heavy-deps]
+name = Pure logic and protocol layers never import heavy GPU or CV libraries
+type = forbidden
+source_modules =
+    core
+    rules
+    web
+    modules.identity.station_state
+forbidden_modules =
+    torch
+    cv2
+    ultralytics
+    onnxruntime
+    transformers
+    qwen_asr
+    librosa
+    noisereduce

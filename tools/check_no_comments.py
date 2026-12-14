@@ -15,6 +15,7 @@ SKIP_DIRS = {
     "build",
     "__pycache__",
     ".ruff_cache",
+    ".import_linter_cache",
     ".venv",
     "venv",
     "env",
