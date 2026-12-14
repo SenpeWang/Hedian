@@ -12,8 +12,8 @@
 |---|---|---|
 | [README.md](README.md)（本文档） | 系统定位、宏观架构、容量规划、生产部署、安全运维与配置/目录总览 | 架构师 · 运维部署 · 新人入门 |
 | [API.md](API.md) | HTTP 路由、WebSocket 协议、Redis 键、`EventTopic` 事件总线与前后端字段契约 | 前后端研发 · 模块研发 · 联调测试 |
-| [AGENTS.md](AGENTS.md) | 浅层 CI 门禁、深层层级边界/时间轴不变量、文档与 SVG 同步触发矩阵 | AI 编码助手 · 代码审查 |
-| [CLAUDE.md](CLAUDE.md) | AI 协作快速入口与本地一键校验命令速查 | Claude Code / 终端协作 |
+| [AGENTS.md](AGENTS.md) | L0 全局协作总控入口与按需加载导航（配合各目录 `<dir>/AGENTS.md` 渐进式披露） | AI 编码助手 · 代码审查 |
+| [CLAUDE.md](CLAUDE.md) | 指向 [AGENTS.md](AGENTS.md) 的软链接（修改 `AGENTS.md` 自动同步生效） | Claude Code / 终端协作 |
 | [命名规范.md](命名规范.md) | 核心概念权威词典、禁用清单、缩写白名单与安全改名规程 | 研发团队 · Code Review |
 | [assets/README.md](assets/README.md) | 架构/流程 SVG 图示维护清单、源码同步对照与无小字规范 | 文档维护 · 架构演进 |
 
@@ -284,8 +284,8 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 ├── uv.lock                 # uv 锁定的开发与门禁工具链依赖
 ├── commitlint.config.mjs   # Conventional Commits 提交格式校验规则
 ├── API.md                  # 接口与事件协议权威文档
-├── AGENTS.md               # AI IDE 编码与文档双层约束规范
-├── CLAUDE.md               # AI 协作入口
+├── AGENTS.md               # L0 全局 AI 协作总控入口（按需加载各目录 <dir>/AGENTS.md）
+├── CLAUDE.md               # 指向 AGENTS.md 的软链接（CLAUDE.md -> AGENTS.md）
 ├── 命名规范.md              # 领域命名词典与禁用清单
 │
 ├── assets/                 # 宏观架构与流程 SVG 图示及规范
