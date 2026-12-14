@@ -176,8 +176,8 @@ def create_app(
                     if isinstance(client_msg, dict) and client_msg.get("type") == "playback_progress":
                         current_sec = client_msg.get("current_sec", 0.0)
                         ws_handler.update_playback_sec(current_sec)
-                except Exception:
-                    pass
+                except Exception as parse_error:
+                    logger.debug(f"忽略无效 WebSocket 客户端消息: {parse_error}")
         except WebSocketDisconnect:
             ws_handler.disconnect(websocket)
         except Exception as error:

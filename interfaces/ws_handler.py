@@ -198,9 +198,9 @@ class WSHandler:
         Args:
             websocket: 客户端 WebSocket 连接.
         """
-        for view, segment_bytes in self._vis_init_cache.items():
+        for view, init_bytes in self._vis_init_cache.items():
             try:
-                await websocket.send_bytes(self._build_vis_payload(view, "init", segment_bytes))
+                await websocket.send_bytes(self._build_vis_payload(view, "init", init_bytes))
             except Exception as error:
                 logger.error(f"补发 init 段失败 [{view}]: {error}")
 

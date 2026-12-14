@@ -82,8 +82,8 @@ class ObjectDetector:
         high_detections: list[dict[str, Any]] = []
         low_detections: list[dict[str, Any]] = []
 
-        for result in results:
-            boxes = result.boxes
+        for prediction in results:
+            boxes = prediction.boxes
             if boxes is None:
                 continue
             for bbox in boxes:
@@ -135,12 +135,12 @@ class ObjectDetector:
         )
 
         poses: list[dict[str, Any]] = []
-        for result in results:
-            if result.keypoints is None:
+        for prediction in results:
+            if prediction.keypoints is None:
                 continue
 
-            keypoints_data = result.keypoints.data.cpu().numpy()
-            boxes = result.boxes
+            keypoints_data = prediction.keypoints.data.cpu().numpy()
+            boxes = prediction.boxes
 
             for index in range(len(keypoints_data)):
                 keypoints_array = keypoints_data[index]

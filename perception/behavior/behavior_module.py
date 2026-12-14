@@ -314,7 +314,7 @@ class BehaviorModule(BaseModule):
             检测结果字典，含 detections / file_bboxes / hand_marks /
             pointing_bboxes.
         """
-        result = self._model.predict(
+        prediction = self._model.predict(
             frame,
             conf=self._confidence,
             device=self._device,
@@ -322,14 +322,14 @@ class BehaviorModule(BaseModule):
         )[0]
         names = getattr(self._model, "names", {}) or {}
         detections: list[dict[str, Any]] = []
-        for index in range(len(result.boxes)):
-            class_index = int(result.boxes.cls[index])
+        for index in range(len(prediction.boxes)):
+            class_index = int(prediction.boxes.cls[index])
             detections.append(
                 {
                     "cls": class_index,
                     "name": names.get(class_index, str(class_index)),
-                    "bbox": tuple(int(value) for value in result.boxes.xyxy[index].cpu().numpy()),
-                    "confidence": float(result.boxes.conf[index]),
+                    "bbox": tuple(int(value) for value in prediction.boxes.xyxy[index].cpu().numpy()),
+                    "confidence": float(prediction.boxes.conf[index]),
                 }
             )
 

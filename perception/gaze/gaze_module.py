@@ -410,8 +410,8 @@ class GazeModule:
             with self._gaze_lock:
                 cached_snapshot = list(self._cached_results)
             if cached_snapshot:
-                mean_point_x = sum(result["gaze_pt"][0] for result in cached_snapshot) / len(cached_snapshot)
-                mean_point_y = sum(result["gaze_pt"][1] for result in cached_snapshot) / len(cached_snapshot)
+                mean_point_x = sum(gaze_entry["gaze_pt"][0] for gaze_entry in cached_snapshot) / len(cached_snapshot)
+                mean_point_y = sum(gaze_entry["gaze_pt"][1] for gaze_entry in cached_snapshot) / len(cached_snapshot)
                 self._notice_attention_buffer.append(
                     GazePoint(
                         timestamp_ms=timestamp * 1000.0,

@@ -49,8 +49,8 @@ class BehaviorStorage(BaseStorage):
             return []
         try:
             with open(file_path, encoding="utf-8") as file_obj:
-                data = json.load(file_obj)
-            return data if isinstance(data, list) else []
+                raw_events = json.load(file_obj)
+            return raw_events if isinstance(raw_events, list) else []
         except (json.JSONDecodeError, OSError) as read_error:
             logger.warning(f"读取 {file_path} 失败: {read_error}")
             return []

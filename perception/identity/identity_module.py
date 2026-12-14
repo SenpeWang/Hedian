@@ -69,11 +69,19 @@ class IdentityModule(BaseModule):
 
     @property
     def module_name(self) -> str:
-        """模块名称."""
+        """模块名称.
+
+        Returns:
+            固定模块标识符 `"identity"`.
+        """
         return "identity"
 
     def initialize(self) -> bool:
-        """加载场景、检测器、跟踪器、身份监控组件与存储."""
+        """加载场景、检测器、跟踪器、身份监控组件与存储.
+
+        Returns:
+            初始化全部成功返回 True，异常返回 False.
+        """
         try:
             self._identity_config = self.config.get("identity", {}) or {}
             self._scene = load_scene(self.config, self.paths.base_dir)
@@ -273,7 +281,7 @@ class IdentityModule(BaseModule):
             "identity",
             {
                 "roles": dict(self._identity_map),
-                "on_station": {name: info.get("on_station") for name, info in snapshot.items()},
+                "on_station": {name: station_state.get("on_station") for name, station_state in snapshot.items()},
                 "room_id": self._scene.room_id if self._scene else "",
                 "localSec": round(timestamp, 2),
             },

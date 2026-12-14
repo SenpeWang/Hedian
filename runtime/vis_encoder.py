@@ -171,7 +171,7 @@ class VisEncoderMiddleware:
         if not video_path:
             return False
         try:
-            proc_output = subprocess.run(
+            probe_proc = subprocess.run(
                 [
                     "ffprobe",
                     "-v",
@@ -188,7 +188,7 @@ class VisEncoderMiddleware:
                 text=True,
                 timeout=10,
             )
-            return bool(proc_output.stdout.strip())
+            return bool(probe_proc.stdout.strip())
         except Exception as error:
             logger.warning(f"ffprobe 探测音轨失败: {video_path}, {error}")
             return False

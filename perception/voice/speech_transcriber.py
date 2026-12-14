@@ -120,12 +120,12 @@ def normalize_qwen_results(
         results = [results]
 
     segments = []
-    for result in results:
-        text = str(_read_attr_or_key(result, "text", default="") or "").strip()
+    for asr_item in results:
+        text = str(_read_attr_or_key(asr_item, "text", default="") or "").strip()
         raw_timestamps = (
-            _read_attr_or_key(result, "time_stamps")
-            or _read_attr_or_key(result, "timestamps")
-            or _read_attr_or_key(result, "words")
+            _read_attr_or_key(asr_item, "time_stamps")
+            or _read_attr_or_key(asr_item, "timestamps")
+            or _read_attr_or_key(asr_item, "words")
             or []
         )
         words = []
@@ -442,7 +442,7 @@ class SpeechTranscriber:
         Returns:
             媒体时长(秒); ffprobe 输出无法解析时返回 0.0.
         """
-        result = subprocess.run(
+        probe_proc = subprocess.run(
             [
                 "ffprobe",
                 "-v",
@@ -456,7 +456,7 @@ class SpeechTranscriber:
             capture_output=True,
             text=True,
         )
-        return _safe_float(result.stdout.strip(), 0.0)
+        return _safe_float(probe_proc.stdout.strip(), 0.0)
 
 
 NORM_DEVICE_PATTERN = re.compile(

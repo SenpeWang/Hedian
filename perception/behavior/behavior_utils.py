@@ -463,7 +463,7 @@ def judge_pointing(
             reference_angle = mirrored_reference
             gap_map = mirrored_gap_map
 
-    info = {
+    diagnostics = {
         "reason": reason,
         "order": keypoint_order,
         "angles": {name: round(value, 1) for name, value in angles.items()},
@@ -474,7 +474,7 @@ def judge_pointing(
         "ring_flexed": ring_flexed,
         "pinky_flexed": pinky_flexed,
     }
-    return is_pointing, info
+    return is_pointing, diagnostics
 
 
 class HandLandmarkExtractor:
@@ -568,15 +568,15 @@ class HandLandmarkExtractor:
                 ] = 0
 
         rgb_image = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
-        result = self._hands.process(rgb_image)
-        if not result.multi_hand_landmarks:
+        hands_output = self._hands.process(rgb_image)
+        if not hands_output.multi_hand_landmarks:
             return None
 
         reference_center_x = ((x1 + x2) / 2.0 - offset_x) * scale
         reference_center_y = ((y1 + y2) / 2.0 - offset_y) * scale
         best_points: np.ndarray | None = None
         best_distance: float | None = None
-        for hand_landmarks in result.multi_hand_landmarks:
+        for hand_landmarks in hands_output.multi_hand_landmarks:
             points = np.array(
                 [
                     [
