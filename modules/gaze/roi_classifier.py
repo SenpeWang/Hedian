@@ -54,12 +54,12 @@ class ROIClassifier:
         """
         try:
             with open(roi_json_path, encoding="utf-8") as f:
-                data = json.load(f)
+                roi_payload = json.load(f)
 
             gaze_rois = []
             head_zones = []
 
-            shapes = data.get("shapes", data) if isinstance(data, dict) else data
+            shapes = roi_payload.get("shapes", roi_payload) if isinstance(roi_payload, dict) else roi_payload
 
             for item in shapes:
                 if not isinstance(item, dict):

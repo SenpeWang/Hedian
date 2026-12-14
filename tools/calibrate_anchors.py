@@ -36,7 +36,11 @@ from modules.tracker.scene_config import load_scene
 
 
 def parse_args() -> argparse.Namespace:
-    """解析命令行参数."""
+    """解析命令行参数.
+
+    Returns:
+        包含 `--video`、`--room`、`--frames` 与 `--config` 的参数命名空间.
+    """
     parser = argparse.ArgumentParser(description="工位 anchor 自动标定")
     parser.add_argument("--video", required=True, help="标定用视频路径")
     parser.add_argument("--room", type=str, default="1", help="机室编号")
@@ -57,7 +61,7 @@ def main() -> None:
     detection_config = dict(config.get("tracker", {}).get("detection", {}))
     detection_config.update(config.get("identity", {}).get("detection", {}) or {})
     detector = ObjectDetector(
-        model_path=paths.get_model_path("detection", detection_config.get("weights", "yolo11_MOT.pt")),
+        model_path=str(paths.get_model_path("detection", detection_config.get("weights", "yolo11_MOT.pt"))),
         pose_model_path=None,
         conf_threshold=float(detection_config.get("conf_threshold", 0.65)),
         nms_threshold=float(detection_config.get("nms_threshold", 0.35)),

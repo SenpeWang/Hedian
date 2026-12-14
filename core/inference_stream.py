@@ -133,14 +133,14 @@ class InferenceStream:
         """
         try:
             snapshots = self._redis.hgetall(self._snapshot_key)
-            result: dict[str, dict[str, Any]] = {}
+            parsed_snapshots: dict[str, dict[str, Any]] = {}
             for module_name, raw in snapshots.items():
                 key = module_name.decode() if isinstance(module_name, bytes) else str(module_name)
                 try:
-                    result[key] = json.loads(raw)
+                    parsed_snapshots[key] = json.loads(raw)
                 except (json.JSONDecodeError, TypeError):
-                    result[key] = {}
-            return result
+                    parsed_snapshots[key] = {}
+            return parsed_snapshots
         except Exception as e:
             logger.error(f"获取上下文快照失败: {e}")
             return {}

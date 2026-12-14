@@ -85,10 +85,10 @@ def load_scene(config: dict, base_dir: Path) -> SceneConfig:
 
     try:
         if ws_path.is_file():
-            data = json.loads(ws_path.read_text("utf-8"))
-            size = data.get("image_size") or [1920, 1080]
+            workstation_payload = json.loads(ws_path.read_text("utf-8"))
+            size = workstation_payload.get("image_size") or [1920, 1080]
             scene.image_size = (int(size[0]), int(size[1]))
-            room = (data.get("rooms") or {}).get(room_id)
+            room = (workstation_payload.get("rooms") or {}).get(room_id)
             if room is None:
                 logger.warning("workstations.json 中没有机室 %s, 回退到默认工位坐标", room_id)
             else:

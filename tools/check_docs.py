@@ -392,14 +392,14 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> list[str]:
 
 
 def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> list[str]:
-    result = subprocess.run(
+    diff_proc = subprocess.run(
         ["git", "-c", "core.quotePath=false", "diff", "--name-only", f"{base_ref}...{head_ref}"],
         cwd=repo_root,
         capture_output=True,
         text=True,
         check=False,
     )
-    if result.returncode != 0:
+    if diff_proc.returncode != 0:
         fallback = subprocess.run(
             ["git", "-c", "core.quotePath=false", "diff", "--name-only", base_ref, head_ref],
             cwd=repo_root,
@@ -410,7 +410,7 @@ def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> list[str
         if fallback.returncode != 0:
             return []
         return [line.strip() for line in fallback.stdout.splitlines() if line.strip()]
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return [line.strip() for line in diff_proc.stdout.splitlines() if line.strip()]
 
 
 def _parse_porcelain_paths(porcelain_output: str) -> list[str]:
@@ -429,16 +429,16 @@ def _parse_porcelain_paths(porcelain_output: str) -> list[str]:
 
 
 def _git_working_tree_files(repo_root: str) -> list[str]:
-    result = subprocess.run(
+    status_proc = subprocess.run(
         ["git", "-c", "core.quotePath=false", "status", "--porcelain"],
         cwd=repo_root,
         capture_output=True,
         text=True,
         check=False,
     )
-    if result.returncode != 0:
+    if status_proc.returncode != 0:
         return []
-    return _parse_porcelain_paths(result.stdout)
+    return _parse_porcelain_paths(status_proc.stdout)
 
 
 def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int:

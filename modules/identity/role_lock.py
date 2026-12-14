@@ -88,11 +88,25 @@ class RoleLock:
         self._elim_streak: dict[str, dict] = {}
 
     def has_templates(self, role: str) -> bool:
-        """该角色是否已有底库模板."""
+        """该角色是否已有底库模板.
+
+        Args:
+            role: 目标角色名.
+
+        Returns:
+            底库中至少存在一条人脸模板时返回 True.
+        """
         return bool(self.templates.get(role))
 
     def template_matrix(self, role: str) -> np.ndarray | None:
-        """取该角色底库矩阵 (N, D)，无模板返回 None."""
+        """取该角色底库矩阵 (N, D).
+
+        Args:
+            role: 目标角色名.
+
+        Returns:
+            (N, D) 底库特征矩阵；无模板时返回 None.
+        """
         tpl = self.templates.get(role) or []
         return np.vstack(tpl) if tpl else None
 
@@ -111,9 +125,12 @@ class RoleLock:
             return False
         emb = np.asarray(embedding, dtype=np.float32).reshape(-1)
         for other in ROLES:
-            if other == role or not self.templates.get(other):
+            if other == role:
                 continue
-            if face_distance(emb, self.template_matrix(other), self._agg, self._topk) < cross_exclusive:
+            other_templates = self.template_matrix(other)
+            if other_templates is None:
+                continue
+            if face_distance(emb, other_templates, self._agg, self._topk) < cross_exclusive:
                 logger.warning("拒绝对 %s 注册：与 %s 底库过近", role, other)
                 return False
         bucket = self.templates[role]
@@ -268,7 +285,7 @@ class RoleLock:
             dists[other] = face_distance(embedding, tpl, self._agg, self._topk)
         if len(dists) < 2 or role not in dists:
             return True
-        best_role = min(dists, key=dists.get)
+        best_role = min(dists, key=dists.__getitem__)
         if best_role == role:
             return True
         return (dists[role] - dists[best_role]) <= self._margin

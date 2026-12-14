@@ -382,8 +382,9 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
     rules_config = config_dict.get("rules", {})
     for rule_name, rule in registry._rules.items():
         if rules_config.get(rule_name, False):
-            if hasattr(rule, "set_result_dir"):
-                rule.set_result_dir(flow_result_dir)
+            set_result_dir = getattr(rule, "set_result_dir", None)
+            if callable(set_result_dir):
+                set_result_dir(flow_result_dir)
             rule.subscribe_events(event_bus)
             logger.info(f"制度 {rule_name} 已订阅事件")
         else:
@@ -476,8 +477,9 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         for rule_name, rule in registry._rules.items():
             if rules_config.get(rule_name, False):
                 rule.reset()
-                if hasattr(rule, "set_result_dir"):
-                    rule.set_result_dir(active_result_dir)
+                set_result_dir = getattr(rule, "set_result_dir", None)
+                if callable(set_result_dir):
+                    set_result_dir(active_result_dir)
 
         if flow_evaluator:
             flow_evaluator.reset()
