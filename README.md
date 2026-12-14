@@ -345,7 +345,7 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 
 - **分层协作约束**：[AGENTS.md](AGENTS.md) 为全局总控（L0），各受管目录配备按需加载的 `<dir>/AGENTS.md`（L1）与 `<dir>/README.md`；任何改动须遵守浅层 CI 硬门禁、TDD 优先、强类型设计、逻辑段留空行、禁止泛化命名（`data`/`info`/`result`/`tmp`）及 [命名规范.md](命名规范.md)。
 - **零普通注释红线**：源码与配置文件严禁普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring（Google 风格）、前端 TSDoc（`/** ... */`）、`*.d.ts` 指令与 `.sh` 首行 shebang。
-- **分支与 PR 流程**：禁止直接推送 `main`，所有变更须通过独立分支提交 PR，通过全部 CI 门禁并由至少一名非作者 Reviewer Approve 后再合并。
+- **分支与 PR 流程**：禁止直接推送 `main`，所有变更须通过独立分支提交 PR 并通过全部 CI 门禁后再合并。
 - **CI 门禁（`.github/workflows/lint.yml` & `commitlint.yml`）**：
   - Python：通过 `uv sync --frozen --only-group dev` 锁定工具链并运行 `ruff check .`、`ruff format --check .`、`ty check`、`lint-imports`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、并行独立 `单元测试`（`tests/`）与 `集成测试`（`tests/integration/`）；
   - 前端：`npm run lint`、`npm run format:check`、`vue-tsc -b`、`vite build`；
