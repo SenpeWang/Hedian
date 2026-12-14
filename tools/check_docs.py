@@ -48,6 +48,7 @@ SKIP_WALK_DIRS: set[str] = {
     "build",
     "__pycache__",
     ".ruff_cache",
+    ".import_linter_cache",
 }
 
 TREE_FILE_EXTENSIONS: tuple[str, ...] = (
@@ -190,9 +191,10 @@ def check_relative_links(repo_root: str) -> list[str]:
         rel_path for rel_path in TRACKED_ROOT_DOCS if os.path.isfile(os.path.join(repo_root, rel_path))
     ]
     for rel_dir in MANAGED_ALL_DIRS:
-        readme_rel = f"{rel_dir}/README.md"
-        if os.path.isfile(os.path.join(repo_root, readme_rel)):
-            doc_rel_paths.append(readme_rel)
+        for filename in ("README.md", "AGENTS.md"):
+            doc_rel = f"{rel_dir}/{filename}"
+            if os.path.isfile(os.path.join(repo_root, doc_rel)):
+                doc_rel_paths.append(doc_rel)
 
     link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
     fence_pattern = re.compile(r"```[\s\S]*?```")

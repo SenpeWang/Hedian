@@ -18,6 +18,7 @@ tests/
 ├── test_evaluation_and_web.py  # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / EventBus 离线单测
 ├── test_check_no_comments.py   # tools/check_no_comments.py 多语言词法检查回归单测
 ├── test_check_docs.py          # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
+├── test_import_contracts.py    # .importlinter 架构分层与纯逻辑重依赖隔离契约单元测试
 └── integration/                # 端到端跨模块逻辑集成测试套件（独立 discover，详见 integration/README.md）
 ```
 
@@ -32,13 +33,13 @@ tests/
 仅依赖 Python 3.10+、`PyYAML` 与 `numpy`：
 
 ```bash
-python3 -m unittest discover -s tests -v
-python3 -m unittest discover -s tests/integration -v
+uv run --no-sync python -m unittest discover -s tests -v
+uv run --no-sync python -m unittest discover -s tests/integration -v
 ```
 
 按单个测试模块执行：
 
 ```bash
-python3 -m unittest tests/test_rules.py -v
-python3 -m unittest tests/test_check_docs.py -v
+uv run --no-sync python -m unittest tests/test_rules.py -v
+uv run --no-sync python -m unittest tests/test_check_docs.py -v
 ```

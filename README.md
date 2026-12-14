@@ -278,6 +278,8 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 ├── main.py                 # 入口：拉起推理子进程 + 启动 FastAPI Web 常驻服务
 ├── config.yaml             # 运行参数唯一事实源
 ├── requirements.txt        # Python 运行依赖
+├── .python-version         # uv 锁定的 Python 运行版本（3.10）
+├── .importlinter           # import-linter 跨层依赖与重依赖隔离契约
 ├── pyproject.toml          # uv 开发依赖与 Ruff（E/W/F/I/UP/B + format, 120, py310）/ ty 配置
 ├── uv.lock                 # uv 锁定的开发与门禁工具链依赖
 ├── commitlint.config.mjs   # Conventional Commits 提交格式校验规则
@@ -341,11 +343,12 @@ curl -X POST http://127.0.0.1:5002/reset # 终止进程 + flushdb + 清空可视
 
 ## 开发与贡献规范
 
-- **双层协作约束**：任何改动必须遵守 [AGENTS.md](AGENTS.md)（浅层 CI 硬门禁 + 深层架构边界/时间轴不变量/文档与 SVG 同步矩阵）与 [命名规范.md](命名规范.md)。
+- **分层协作约束**：[AGENTS.md](AGENTS.md) 为全局总控（L0），各受管目录配备按需加载的 `<dir>/AGENTS.md`（L1）与 `<dir>/README.md`；任何改动须遵守浅层 CI 硬门禁、TDD 优先、强类型设计、逻辑段留空行、禁止泛化命名（`data`/`info`/`result`/`tmp`）及 [命名规范.md](命名规范.md)。
 - **零普通注释红线**：源码与配置文件严禁普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`），仅放行 Python docstring（Google 风格）、前端 TSDoc（`/** ... */`）、`*.d.ts` 指令与 `.sh` 首行 shebang。
+- **分支与 PR 流程**：禁止直接推送 `main`，所有变更须通过独立分支提交 PR 并通过全部 CI 门禁后再合并。
 - **CI 门禁（`.github/workflows/lint.yml` & `commitlint.yml`）**：
-  - Python：通过 `uv sync --frozen --only-group dev` 锁定工具链并运行 `ruff check .`、`ruff format --check .`、`ty check`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、并行独立 `单元测试`（`tests/`）与 `集成测试`（`tests/integration/`）；
-  - 前端：`npm run lint`、`vue-tsc -b`、`vite build`（推荐补充 `npx prettier --check 'src/**/*.{ts,vue}'`）；
+  - Python：通过 `uv sync --frozen --only-group dev` 锁定工具链并运行 `ruff check .`、`ruff format --check .`、`ty check`、`lint-imports`、`compileall`、`python tools/check_no_comments.py`、`python tools/check_docs.py`（含 `assets/*.svg` 与 PR `--pr-diff` 同步提醒）、并行独立 `单元测试`（`tests/`）与 `集成测试`（`tests/integration/`）；
+  - 前端：`npm run lint`、`npm run format:check`、`vue-tsc -b`、`vite build`；
   - 提交格式：Conventional Commits `<type>(<scope>): <subject>`（简体中文祈使句、不加句号、一次提交只做一件事）。
 - **本地提交前自查命令**：
 
@@ -358,6 +361,7 @@ uv run --no-sync python -m compileall -q main.py core modules evaluation rules w
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync ty check
+uv run --no-sync lint-imports
 uv run --no-sync python -m unittest discover -s tests -v
 uv run --no-sync python -m unittest discover -s tests/integration -v
 ```

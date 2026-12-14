@@ -9,7 +9,7 @@
 ```text
 frontend/
 ├── index.html                # HTML 页面入口
-├── package.json              # 依赖清单与脚本（dev / build / lint / format）
+├── package.json              # 依赖清单与脚本（dev / build / lint / format / format:check）
 ├── vite.config.ts            # Vite 构建配置与后端代理（支持 VITE_BACKEND 覆盖）
 ├── eslint.config.js          # ESLint Flat Config（含 Prettier 规则兼容）
 ├── tsconfig.json             # TypeScript 编译与严格模式配置
@@ -64,6 +64,6 @@ frontend/
 cd frontend
 npm ci
 npm run lint
-npx prettier --check 'src/**/*.{ts,vue}'
+npm run format:check
 npm run build
 ```

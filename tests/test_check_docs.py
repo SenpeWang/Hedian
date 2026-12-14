@@ -151,6 +151,21 @@ class TestCheckDocs(unittest.TestCase):
         self.assertTrue(any("web/README.md" in msg for msg in reminders))
         self.assertTrue(any("API.md" in msg for msg in reminders))
 
+    def test_layered_agents_md_broken_link_detected(self) -> None:
+        """子目录分层 AGENTS.md 中的失效相对链接会被 check_relative_links 检出."""
+        with tempfile.TemporaryDirectory() as temp_root:
+            core_dir = os.path.join(temp_root, "core")
+            os.makedirs(core_dir, exist_ok=True)
+            with open(os.path.join(temp_root, "AGENTS.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("[core](core/AGENTS.md)\n")
+            with open(os.path.join(core_dir, "AGENTS.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("[root](../AGENTS.md)\n[missing](../no_such_doc.md)\n")
+
+            link_issues = check_docs.check_relative_links(temp_root)
+
+            self.assertEqual(len(link_issues), 1)
+            self.assertIn("core/AGENTS.md: broken relative link -> ../no_such_doc.md", link_issues[0])
+
 
 if __name__ == "__main__":
     unittest.main()
