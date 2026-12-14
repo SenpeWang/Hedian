@@ -12,7 +12,7 @@ import pkgutil
 from abc import ABC, abstractmethod
 from typing import Any
 
-from core.event_bus import EventBus
+from runtime.event_bus import EventBusMiddleware
 
 logger = logging.getLogger("rules.base")
 
@@ -30,11 +30,11 @@ class BaseRule(ABC):
         pass
 
     @abstractmethod
-    def subscribe_events(self, event_bus: EventBus) -> None:
+    def subscribe_events(self, event_bus_middleware: EventBusMiddleware) -> None:
         """声明本制度关心哪些事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
         pass
 
@@ -103,7 +103,7 @@ class FlowRule(BaseRule):
             config: 制度配置字典, 可为 None.
         """
         self._config = config or {}
-        self._event_bus: EventBus | None = None
+        self._event_bus_middleware: EventBusMiddleware | None = None
         self._active = False
         self._flow_id = 0
         self._flow_counter = 0
@@ -123,7 +123,7 @@ class FlowRule(BaseRule):
         Returns:
             新分配的流程 ID.
         """
-        from core.event_bus import EventTopic
+        from runtime.event_bus import EventTopic
 
         self._active = True
         self._flow_id = self._next_flow_id()
@@ -137,8 +137,8 @@ class FlowRule(BaseRule):
         if extra:
             payload.update(extra)
 
-        if self._event_bus:
-            self._event_bus.publish(EventTopic.FLOW_STARTED, payload, timestamp=timestamp)
+        if self._event_bus_middleware:
+            self._event_bus_middleware.publish(EventTopic.FLOW_STARTED, payload, timestamp=timestamp)
         return self._flow_id
 
     def _finish_flow(
@@ -157,7 +157,7 @@ class FlowRule(BaseRule):
         Returns:
             构建好的流程字典; 无活跃流程时返回 None.
         """
-        from core.event_bus import EventTopic
+        from runtime.event_bus import EventTopic
 
         if not self._active:
             return None
@@ -173,8 +173,8 @@ class FlowRule(BaseRule):
         if extra:
             flow.update(extra)
 
-        if self._event_bus:
-            self._event_bus.publish(EventTopic.FLOW_ENDED, flow, timestamp=timestamp)
+        if self._event_bus_middleware:
+            self._event_bus_middleware.publish(EventTopic.FLOW_ENDED, flow, timestamp=timestamp)
 
         self._active = False
         self._flow_id = 0
@@ -247,6 +247,15 @@ class RuleRegistry:
         except (TypeError, ValueError):
             accepts_config = False
         return register(params or {}) if accepts_config else register()
+
+    @property
+    def rules(self) -> dict[str, BaseRule]:
+        """返回已注册制度字典的浅拷贝.
+
+        Returns:
+            制度名称到制度实例的浅拷贝映射.
+        """
+        return dict(self._rules)
 
     def get_rule(self, name: str) -> BaseRule | None:
         """按名称获取制度实例.

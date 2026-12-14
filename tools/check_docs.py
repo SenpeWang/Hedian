@@ -16,16 +16,18 @@ MIN_SVG_FONT_SIZE: float = 10.0
 FORBIDDEN_SVG_TAGS: set[str] = {"foreignobject", "script", "link"}
 
 MANAGED_PY_DIRS: tuple[str, ...] = (
-    "core",
-    "modules",
-    "modules/tracker",
-    "modules/gaze",
-    "modules/identity",
-    "modules/behavior",
-    "modules/voice",
+    "infra",
+    "runtime",
+    "perception",
+    "perception/tracker",
+    "perception/gaze",
+    "perception/identity",
+    "perception/behavior",
+    "perception/voice",
     "rules",
     "evaluation",
-    "web",
+    "interfaces",
+    "orchestrator",
     "tools",
     "tests",
     "tests/integration",
@@ -371,11 +373,11 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> list[str]:
         if readme_rel not in normalized:
             warnings.append(f"Changed files under {rel_dir}/ without updating {readme_rel}; verify docs stay in sync.")
 
-    api_dir_prefixes = ("web/", "frontend/src/api/")
+    api_dir_prefixes = ("interfaces/", "frontend/src/api/")
     api_exact_files = (
-        "core/event_bus.py",
-        "core/inference_stream.py",
-        "core/inference_sync.py",
+        "runtime/event_bus.py",
+        "runtime/inference_stream.py",
+        "runtime/inference_sync.py",
         "config.yaml",
     )
     api_touched = any(

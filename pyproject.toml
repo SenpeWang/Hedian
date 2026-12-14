@@ -39,9 +39,11 @@ python-version = "3.10"
 
 [tool.ty.src]
 include = [
-    "core",
+    "infra",
+    "runtime",
     "rules",
-    "web",
+    "interfaces",
+    "orchestrator",
     "evaluation/flow_data_extractor.py",
     "evaluation/flow_evaluation_manager.py",
     "tools/check_docs.py",

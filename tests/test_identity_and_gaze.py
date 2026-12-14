@@ -6,12 +6,12 @@ import unittest
 
 import numpy as np
 
-from core.config_manager import ConfigManager
-from core.path_manager import PathConfig
-from modules.gaze.gaze_attention import GazeAttentionChecker, GazePoint
-from modules.identity.role_lock import RoleLock
-from modules.identity.station_state import StationMonitor
-from modules.tracker.scene_config import load_scene
+from infra.config_manager import ConfigManager
+from infra.path_manager import PathConfig
+from infra.scene_config import load_scene
+from perception.gaze.gaze_attention import GazeAttentionChecker, GazePoint
+from perception.identity.role_lock import RoleLock
+from perception.identity.station_state import StationMonitor
 
 
 def _unit_vec(index: int, dim: int = 8) -> np.ndarray:

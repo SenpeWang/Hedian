@@ -16,7 +16,6 @@ class TestRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         ensure_redis_stub()
-        from core.event_bus import EventTopic
         from rules.flow_recorder import FlowEventRecorder
         from rules.info_notice_rule import InfoNoticeRule
         from rules.normal_comm_rule import NormalCommRule
@@ -24,6 +23,7 @@ class TestRules(unittest.TestCase):
         from rules.rule_base import RuleRegistry
         from rules.self_ticket_rule import SelfTicketRule
         from rules.supervision_rule import SupervisionRule
+        from runtime.event_bus import EventTopic
 
         cls.EventTopic = EventTopic
         cls.FlowEventRecorder = FlowEventRecorder

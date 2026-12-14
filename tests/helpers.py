@@ -15,7 +15,7 @@ from typing import Any
 def ensure_redis_stub() -> None:
     """在未安装 redis 包的轻量环境下注入最小桩模块.
 
-    仅当环境无法导入真实 redis 时生效, 以支持导入 EventBus 与 EventTopic.
+    仅当环境无法导入真实 redis 时生效, 以支持导入 EventBusMiddleware 与 EventTopic.
     """
     if "redis" in sys.modules:
         return
@@ -57,7 +57,7 @@ def ensure_redis_stub() -> None:
 def ensure_fastapi_stub() -> None:
     """在未安装 fastapi 包的轻量环境下注入最小桩模块.
 
-    仅当环境无法导入真实 fastapi 时生效, 以支持导入 web 包.
+    仅当环境无法导入真实 fastapi 时生效, 以支持导入 interfaces 包.
     """
     if "fastapi" in sys.modules:
         return
@@ -206,7 +206,7 @@ class AsyncLoopRunner:
 
 
 class FakeEventBus:
-    """内存版事件总线替身, 接口与 EventBus.subscribe / publish 兼容."""
+    """内存版事件总线替身, 接口与 EventBusMiddleware.subscribe / publish 兼容."""
 
     def __init__(self) -> None:
         """初始化订阅表与历史发布列表."""
@@ -270,7 +270,7 @@ class _FakePipeline:
 
 
 class FakeRedis:
-    """最小内存 Redis 替身, 兼容 InferenceStream / EventBus / VisStreamForwarder."""
+    """最小内存 Redis 替身, 兼容 InferenceStreamMiddleware / EventBusMiddleware / VisStreamForwarder."""
 
     def __init__(self, decode_responses: bool = True) -> None:
         """初始化哈希表、流存储与消费组游标."""
@@ -278,6 +278,9 @@ class FakeRedis:
         self.connection_pool = types.SimpleNamespace(connection_kwargs={"db": 0})
         self.hashes: dict[str, dict[str, str]] = defaultdict(dict)
         self.streams: dict[str, list[tuple[str, dict[Any, Any]]]] = defaultdict(list)
+        self.strings: dict[str, str] = {}
+        self.flushed_count: int = 0
+        self.closed: bool = False
         self._seq = 0
         self._cond = threading.Condition()
         self._groups: dict[tuple[str, str], int] = {}
@@ -504,6 +507,37 @@ class FakeRedis:
             self.streams[k] = self.streams[k][-maxlen:]
             return removed
 
+    def set(self, key: str, value: str, ex: int | None = None) -> bool:
+        """写入字符串键值."""
+        del ex
+        norm_key = self._norm_key(key)
+        with self._cond:
+            self.strings[norm_key] = str(value)
+            return True
+
+    def scan_iter(self, pattern: str) -> list[str]:
+        """按前缀或通配符模式扫描全部已有键."""
+        import fnmatch
+
+        with self._cond:
+            all_keys = set(self.hashes.keys()) | set(self.streams.keys()) | set(self.strings.keys())
+            return sorted(key for key in all_keys if fnmatch.fnmatch(key, pattern))
+
+    def flushdb(self) -> bool:
+        """清空内存 Redis 全部键并计数."""
+        with self._cond:
+            self.hashes.clear()
+            self.streams.clear()
+            self.strings.clear()
+            self._groups.clear()
+            self._acked.clear()
+            self.flushed_count += 1
+            return True
+
+    def close(self) -> None:
+        """标记连接已关闭."""
+        self.closed = True
+
     def delete(self, *keys: str) -> int:
         """删除指定键."""
         with self._cond:
@@ -515,6 +549,9 @@ class FakeRedis:
                     removed += 1
                 if k in self.streams:
                     del self.streams[k]
+                    removed += 1
+                if k in self.strings:
+                    del self.strings[k]
                     removed += 1
             return removed
 

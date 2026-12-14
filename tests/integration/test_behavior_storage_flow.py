@@ -9,8 +9,8 @@ import unittest
 
 import numpy as np
 
-from core.path_manager import PathConfig
-from modules.tracker.multi_object_tracker import STrack
+from infra.path_manager import PathConfig
+from perception.types import STrack
 from tests.helpers import FakeEventBus, ensure_redis_stub
 
 
@@ -31,11 +31,11 @@ class TestBehaviorStorageFlowIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         ensure_redis_stub()
-        from core.event_bus import EventTopic
-        from modules.behavior.hand_raiser import HandRaiser
-        from modules.behavior.storage_behavior import BehaviorStorage
+        from perception.behavior.hand_raiser import HandRaiser
+        from perception.behavior.storage_behavior import BehaviorStorage
         from rules.info_notice_rule import InfoNoticeRule
         from rules.supervision_rule import SupervisionRule
+        from runtime.event_bus import EventTopic
 
         cls.EventTopic = EventTopic
         cls.HandRaiser = HandRaiser

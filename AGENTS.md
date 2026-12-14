@@ -27,11 +27,13 @@
 
 | 目录 | 作用域与核心关注点 | 域级指南（L1） | 目录说明 |
 |---|---|---|---|
-| `core/` | 总线、三条时间轴同步、原子落盘、fMP4 编码、几何隔离 | [core/AGENTS.md](core/AGENTS.md) | [core/README.md](core/README.md) |
-| `modules/` | 多模态感知、`BaseModule` 契约、语音时序与延迟导出 | [modules/AGENTS.md](modules/AGENTS.md) | [modules/README.md](modules/README.md) |
+| `infra/` | 配置、路径、机室场景、原子落盘、Redis 连接池、日志与纯几何 | [infra/AGENTS.md](infra/AGENTS.md) | [infra/README.md](infra/README.md) |
+| `runtime/` | 跨进程中间件：`EventBusMiddleware`、`InferenceStreamMiddleware`、`InferenceSyncMiddleware`、`VisEncoderMiddleware` | [runtime/AGENTS.md](runtime/AGENTS.md) | [runtime/README.md](runtime/README.md) |
+| `perception/` | 多模态感知、`BaseModule` 契约、共享 `STrack` 类型、语音时序与延迟导出 | [perception/AGENTS.md](perception/AGENTS.md) | [perception/README.md](perception/README.md) |
 | `rules/` | 五大合规规程状态机、独立性与事件契约 | [rules/AGENTS.md](rules/AGENTS.md) | [rules/README.md](rules/README.md) |
 | `evaluation/` | 证据抽取、大模型显存隔离与 Prompt 保护区 | [evaluation/AGENTS.md](evaluation/AGENTS.md) | [evaluation/README.md](evaluation/README.md) |
-| `web/` | FastAPI 路由、WS 推送、视觉流转发与多实例隔离 | [web/AGENTS.md](web/AGENTS.md) | [web/README.md](web/README.md) |
+| `orchestrator/` | 应用编排、CUDA 环境引导、推理子进程管理与服务装配 | [orchestrator/AGENTS.md](orchestrator/AGENTS.md) | [orchestrator/README.md](orchestrator/README.md) |
+| `interfaces/` | FastAPI 路由、WS 推送、视觉流转发与多实例隔离 | [interfaces/AGENTS.md](interfaces/AGENTS.md) | [interfaces/README.md](interfaces/README.md) |
 | `frontend/` | Vue 3 / TS 严格模式、Prettier 格式与前端契约 | [frontend/AGENTS.md](frontend/AGENTS.md) | [frontend/README.md](frontend/README.md) |
 | `tests/` | TDD 分层、离线替身约束与过时用例治理 | [tests/AGENTS.md](tests/AGENTS.md) | [tests/README.md](tests/README.md) |
 | `tools/` | 禁注释/文档/链接/SVG 门禁细则与工位标定约束 | [tools/AGENTS.md](tools/AGENTS.md) | [tools/README.md](tools/README.md) |
@@ -53,7 +55,7 @@ uv sync --frozen --only-group dev
 uv run --no-sync python tools/check_no_comments.py
 uv run --no-sync python tools/check_docs.py
 uv run --no-sync python tools/check_docs.py --working-tree
-uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
+uv run --no-sync python -m compileall -q main.py infra runtime perception rules evaluation interfaces orchestrator tools tests
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync ty check

@@ -16,8 +16,8 @@
 import logging
 from typing import Any
 
-from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("rules.supervision")
 
@@ -61,18 +61,18 @@ class SupervisionRule(FlowRule):
         """
         return "supervision"
 
-    def subscribe_events(self, event_bus: EventBus) -> None:
+    def subscribe_events(self, event_bus_middleware: EventBusMiddleware) -> None:
         """订阅监护制度关心的事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
-        self._event_bus = event_bus
-        event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
-        event_bus.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
-        event_bus.subscribe(EventTopic.BEHAVIOR_FINGER_SCREEN, self._on_finger_screen)
-        event_bus.subscribe(EventTopic.BEHAVIOR_FINGER_FILE, self._on_finger_file)
-        event_bus.subscribe(EventTopic.TRACKER_PROXIMITY, self._on_proximity_update)
+        self._event_bus_middleware = event_bus_middleware
+        event_bus_middleware.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
+        event_bus_middleware.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
+        event_bus_middleware.subscribe(EventTopic.BEHAVIOR_FINGER_SCREEN, self._on_finger_screen)
+        event_bus_middleware.subscribe(EventTopic.BEHAVIOR_FINGER_FILE, self._on_finger_file)
+        event_bus_middleware.subscribe(EventTopic.TRACKER_PROXIMITY, self._on_proximity_update)
 
     def _start_flow(
         self,
@@ -132,8 +132,8 @@ class SupervisionRule(FlowRule):
                 "key_moment": "监护员未到位（未监护）",
                 "source": "tracker",
             }
-            if self._event_bus:
-                self._event_bus.publish(
+            if self._event_bus_middleware:
+                self._event_bus_middleware.publish(
                     EventTopic.RULE_KEY_MOMENT,
                     no_bind_key_moment,
                     timestamp=timestamp,
@@ -288,8 +288,8 @@ class SupervisionRule(FlowRule):
                         "key_moment": f"监护员已到位监护{target_role_name}",
                         "source": "tracker",
                     }
-                    if self._event_bus:
-                        self._event_bus.publish(
+                    if self._event_bus_middleware:
+                        self._event_bus_middleware.publish(
                             EventTopic.RULE_KEY_MOMENT,
                             bind_key_moment,
                             timestamp=timestamp,
@@ -311,8 +311,8 @@ class SupervisionRule(FlowRule):
                         "key_moment": f"监护员已离开监护{target_role_name}",
                         "source": "tracker",
                     }
-                    if self._event_bus:
-                        self._event_bus.publish(
+                    if self._event_bus_middleware:
+                        self._event_bus_middleware.publish(
                             EventTopic.RULE_KEY_MOMENT,
                             unbind_key_moment,
                             timestamp=timestamp,

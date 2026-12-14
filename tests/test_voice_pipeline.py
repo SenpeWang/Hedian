@@ -6,25 +6,25 @@ import unittest
 
 import numpy as np
 
-from modules.voice.segmenters import (
+from perception.voice.segmenters import (
     FixedWindowSegmenter,
     SilenceVadSegmenter,
     build_segmenter,
 )
-from modules.voice.sentence_assembler import (
+from perception.voice.sentence_assembler import (
     SentenceAssembler,
     resolve_protected_words,
     tail_breaks_protected_word,
     tail_is_protected_prefix,
 )
-from modules.voice.speech_transcriber import (
+from perception.voice.speech_transcriber import (
     apply_corrections,
     normalize_devices_in_text,
     normalize_qwen_results,
     normalize_spoken_text,
     process_transcribed_words,
 )
-from modules.voice.streaming_source import PcmRing, is_live_source
+from perception.voice.streaming_source import PcmRing, is_live_source
 
 
 class TestSentenceAssembler(unittest.TestCase):

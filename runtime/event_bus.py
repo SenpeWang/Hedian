@@ -1,0 +1,267 @@
+"""基于 Redis Stream 的跨进程发布订阅消息总线中间件.
+
+消息格式:
+  {"type": str, "data": dict, "ts": float}
+
+用法:
+  event_bus_middleware = EventBusMiddleware()
+  event_bus_middleware.start()
+  event_bus_middleware.subscribe("voice.intent", my_callback)
+  event_bus_middleware.publish("voice.intent", {"text": "..."}, timestamp=1.5)
+  event_bus_middleware.stop()
+"""
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+import redis
+
+logger = logging.getLogger("runtime.event_bus")
+
+
+class EventTopic:
+    """消息类型常量(同时也是 Redis Stream key)."""
+
+    VOICE_KEY_MOMENT = "voice.key_moment"
+
+    TRACKER_PROXIMITY = "tracker.proximity"
+    TRACKER_HEADCOUNT = "tracker.headcount"
+
+    BEHAVIOR_HAND_RAISED = "behavior.hand_raised"
+    BEHAVIOR_FINGER_SCREEN = "behavior.finger_screen"
+    BEHAVIOR_FINGER_FILE = "behavior.finger_file"
+
+    GAZE_ATTENTION = "gaze.attention"
+    GAZE_ALERT = "gaze.alert"
+
+    IDENTITY_ROLE = "identity.role"
+    IDENTITY_AWAY = "identity.away"
+
+    FLOW_STARTED = "flow.started"
+    FLOW_ENDED = "flow.ended"
+    RULE_KEY_MOMENT = "rule.key_moment"
+
+    SAVE_KEY_MOMENTS = "save.key_moments"
+
+
+class EventBusMiddleware:
+    """基于 Redis Stream 的跨进程发布/订阅消息总线中间件."""
+
+    STREAM_PREFIX = "module:events:"
+
+    def __init__(
+        self,
+        redis_host: str = "localhost",
+        redis_port: int = 6379,
+        redis_db: int = 0,
+        consumer_name: str | None = None,
+    ) -> None:
+        """初始化总线中间件并验证 Redis 连通性.
+
+        每进程使用独立消费组实现跨进程广播.
+
+        Args:
+            redis_host: Redis 主机地址.
+            redis_port: Redis 端口.
+            redis_db: 数据库编号.
+            consumer_name: 消费者名; None 时按当前毫秒时间生成.
+        """
+        from infra.redis_conn import get_redis_client
+
+        self._redis = get_redis_client(host=redis_host, port=redis_port, db=redis_db)
+        self._consumer_name = consumer_name or f"consumer_{int(time.time() * 1000)}"
+        self._consumer_group = f"{self._consumer_name}_group"
+        self._subscribers: dict[str, list[Callable]] = {}
+        self._lock = threading.Lock()
+        self._listener: threading.Thread | None = None
+        self._stop_event = threading.Event()
+        self._running = False
+        self._message_count = 0
+
+        try:
+            self._redis.ping()
+            logger.info(f"Redis 连接成功: {redis_host}:{redis_port}/{redis_db}, 消费组: {self._consumer_group}")
+        except redis.ConnectionError as err:
+            logger.error(f"Redis 连接失败: {err}")
+            raise
+
+    def _get_stream_key(self, msg_type: str) -> str:
+        """拼接 Redis Stream key.
+
+        Args:
+            msg_type: 消息类型.
+
+        Returns:
+            以 STREAM_PREFIX 为前缀的 Stream key.
+        """
+        return f"{self.STREAM_PREFIX}{msg_type}"
+
+    def _ensure_consumer_group(self, stream_key: str) -> None:
+        """确保消费组存在.
+
+        组已存在时 XGROUP CREATE 抛 BUSYGROUP, 属预期情况, 直接忽略.
+
+        Args:
+            stream_key: Redis Stream key.
+        """
+        try:
+            self._redis.xgroup_create(stream_key, self._consumer_group, id="0", mkstream=True)
+            logger.debug(f"创建消费者组: {stream_key} / {self._consumer_group}")
+        except redis.exceptions.ResponseError as err:
+            if "BUSYGROUP" not in str(err):
+                raise
+
+    def publish(self, msg_type: str, payload_body: dict, timestamp: float = 0.0) -> None:
+        """发布一条消息.
+
+        Args:
+            msg_type: 消息类型, 决定写入哪个 Stream.
+            payload_body: 业务载荷.
+            timestamp: 消息时间戳; 0.0 表示未提供.
+        """
+        event = {"type": msg_type, "data": payload_body, "ts": timestamp}
+        stream_key = self._get_stream_key(msg_type)
+
+        try:
+            serialized = json.dumps(event, ensure_ascii=False)
+            self._redis.xadd(stream_key, {"payload": serialized}, maxlen=10000)
+            self._message_count += 1
+            logger.debug(f"发布消息: {msg_type}")
+        except (redis.RedisError, TypeError, ValueError) as err:
+            logger.error(f"发布消息失败: {msg_type}, {err}")
+
+    def subscribe(self, msg_type: str, callback: Callable) -> None:
+        """订阅消息类型.
+
+        已 start 但 listener 未运行时会补启动监听线程.
+
+        Args:
+            msg_type: 要订阅的消息类型.
+            callback: 收到消息时的回调, 入参为消息字典.
+        """
+        with self._lock:
+            if msg_type not in self._subscribers:
+                self._subscribers[msg_type] = []
+            self._subscribers[msg_type].append(callback)
+
+        stream_key = self._get_stream_key(msg_type)
+        self._ensure_consumer_group(stream_key)
+
+        if self._running and (self._listener is None or not self._listener.is_alive()):
+            self._listener = threading.Thread(target=self._listen_loop, daemon=True)
+            self._listener.start()
+            logger.info(f"延迟启动 listener: {msg_type}")
+
+        logger.debug(f"订阅消息: {msg_type}")
+
+    def start(self) -> None:
+        """启动监听线程.
+
+        无订阅频道时只置运行标记, 不创建线程.
+        """
+        if self._running:
+            return
+        self._running = True
+        self._stop_event.clear()
+
+        with self._lock:
+            subscribed_topics = list(self._subscribers.keys())
+
+        if subscribed_topics:
+            for msg_type in subscribed_topics:
+                self._ensure_consumer_group(self._get_stream_key(msg_type))
+
+            self._listener = threading.Thread(target=self._listen_loop, daemon=True)
+            self._listener.start()
+            logger.info(f"消息总线启动，订阅频道: {subscribed_topics}, 消费者: {self._consumer_name}")
+        else:
+            logger.info("消息总线启动（无订阅频道）")
+
+    def _listen_loop(self) -> None:
+        """监听循环：动态读取订阅列表，支持运行时新增订阅."""
+        while not self._stop_event.is_set():
+            with self._lock:
+                stream_keys = [self._get_stream_key(msg_type) for msg_type in self._subscribers.keys()]
+
+            if not stream_keys:
+                time.sleep(0.5)
+                continue
+
+            last_ids: dict[Any, Any] = {key: ">" for key in stream_keys}
+
+            try:
+                stream_entries: Any = self._redis.xreadgroup(
+                    self._consumer_group,
+                    self._consumer_name,
+                    last_ids,
+                    count=100,
+                    block=1000,
+                )
+
+                if not stream_entries:
+                    continue
+
+                for stream_key, messages in stream_entries:
+                    msg_type = stream_key.replace(self.STREAM_PREFIX, "")
+
+                    for entry_id, fields in messages:
+                        try:
+                            raw_payload = fields.get("payload", "{}")
+                            event = json.loads(raw_payload)
+                            actual_msg_type = event.get("type", msg_type)
+
+                            with self._lock:
+                                callbacks = list(self._subscribers.get(actual_msg_type, []))
+
+                            for callback in callbacks:
+                                self._safe_call(callback, event, actual_msg_type)
+
+                            self._redis.xack(stream_key, self._consumer_group, entry_id)
+
+                        except (json.JSONDecodeError, TypeError) as err:
+                            logger.error(f"解析消息失败: {stream_key}, {err}")
+                            self._redis.xack(stream_key, self._consumer_group, entry_id)
+
+            except redis.exceptions.ConnectionError as err:
+                logger.error(f"Redis 连接断开: {err}")
+                time.sleep(1)
+            except Exception as err:
+                err_msg = str(err)
+                if "NOGROUP" in err_msg:
+                    for stream_key in stream_keys:
+                        try:
+                            self._ensure_consumer_group(stream_key)
+                        except redis.RedisError as group_err:
+                            logger.warning(f"重建消费者组失败: {stream_key}, {group_err}")
+                    time.sleep(0.5)
+                else:
+                    logger.error(f"监听循环异常: {err}")
+                    time.sleep(0.1)
+
+    def _safe_call(self, callback: Callable, event: dict, msg_type: str) -> None:
+        """调用订阅者回调, 吞掉异常并记录日志.
+
+        Args:
+            callback: 订阅者回调.
+            event: 待投递的消息字典.
+            msg_type: 消息类型, 仅用于日志.
+        """
+        try:
+            callback(event)
+        except Exception as err:
+            logger.error(f"订阅者处理 {msg_type} 失败: {err}", exc_info=True)
+
+    def stop(self) -> None:
+        """停止总线并等待监听线程退出."""
+        if not self._running:
+            return
+        self._stop_event.set()
+        self._running = False
+
+        if self._listener and self._listener.is_alive():
+            self._listener.join(timeout=3.0)
+        logger.info(f"消息总线停止，共处理 {self._message_count} 条消息")

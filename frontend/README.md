@@ -2,7 +2,7 @@
 
 ## 定位与职责边界
 
-`frontend/` 是基于 Vue 3、TypeScript 与 Vite 的单页监控应用，负责 MSE 双路 fMP4 视频播放与主从锁步、WebSocket 断线重连与状态恢复、实时字幕标红、视线热力图与流程/评估面板渲染。本工程**不执行服务端存储或模型推理**，构建产物 `frontend/dist/` 由 [web](../web/README.md) 托管。
+`frontend/` 是基于 Vue 3、TypeScript 与 Vite 的单页监控应用，负责 MSE 双路 fMP4 视频播放与主从锁步、WebSocket 断线重连与状态恢复、实时字幕标红、视线热力图与流程/评估面板渲染。本工程**不执行服务端存储或模型推理**，构建产物 `frontend/dist/` 由 [interfaces](../interfaces/README.md) 托管。
 
 ## 目录
 

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from core.inference_stream import InferenceStream
+from runtime.inference_stream import InferenceStreamMiddleware
 from tests.helpers import (
     AsyncLoopRunner,
     FakeEventBus,
@@ -26,14 +26,14 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
     def setUpClass(cls) -> None:
         ensure_redis_stub()
         ensure_fastapi_stub()
-        from core.event_bus import EventTopic
-        from core.inference_sync import InferenceSync
+        from interfaces.ws_handler import WSHandler
         from rules.flow_recorder import FlowEventRecorder
         from rules.rule_base import RuleRegistry
-        from web.ws_handler import WSHandler
+        from runtime.event_bus import EventTopic
+        from runtime.inference_sync import InferenceSyncMiddleware
 
         cls.EventTopic = EventTopic
-        cls.InferenceSync = InferenceSync
+        cls.InferenceSyncMiddleware = InferenceSyncMiddleware
         cls.FlowEventRecorder = FlowEventRecorder
         cls.RuleRegistry = RuleRegistry
         cls.WSHandler = WSHandler
@@ -42,7 +42,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
         self,
     ) -> None:
         """先写入超前语音 JSON 仍受最慢视觉水位约束不泄露，收尾全部按序到齐且规程落盘一致."""
-        import core.redis_conn
+        import infra.redis_conn
 
         with tempfile.TemporaryDirectory() as tmp:
             for sub in ("voice", "tracker", "gaze", "behavior", "rules"):
@@ -159,7 +159,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
             self.addCleanup(recorder.reset)
 
             with (
-                patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis),
+                patch.object(infra.redis_conn, "get_redis_client", return_value=fake_redis),
                 AsyncLoopRunner() as runner,
             ):
                 ws_handler = self.WSHandler()
@@ -167,20 +167,20 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 client = FakeWebSocket()
                 runner.run(ws_handler.connect(client))
 
-                sync = self.InferenceSync(
+                sync_middleware = self.InferenceSyncMiddleware(
                     expected_sources={"voice", "tracking", "gaze", "behavior"},
                     total_sec=40.0,
-                    event_bus=bus,
+                    event_bus_middleware=bus,
                 )
-                sync.set_push_callback(ws_handler.push)
-                stream = InferenceStream(fps=30.0)
+                sync_middleware.set_push_callback(ws_handler.push)
+                stream_middleware = InferenceStreamMiddleware(fps=30.0)
 
                 for item in voice_records:
-                    stream.push_display(
+                    stream_middleware.push_display(
                         "voice",
                         {"localSec": item["localSec"], "data": item},
                     )
-                stream.update_module_time("voice", 32.0)
+                stream_middleware.update_module_time("voice", 32.0)
 
                 for item in [r for r in voice_records if r["localSec"] <= 11.0]:
                     bus.publish(
@@ -188,10 +188,10 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         item,
                         timestamp=item["localSec"],
                     )
-                stream.update_module_time("tracking", 11.0)
-                stream.update_module_time("gaze", 11.0)
-                stream.update_module_time("behavior", 11.0)
-                sync._try_finish_or_push(sync._compute_global_sec())
+                stream_middleware.update_module_time("tracking", 11.0)
+                stream_middleware.update_module_time("gaze", 11.0)
+                stream_middleware.update_module_time("behavior", 11.0)
+                sync_middleware._try_finish_or_push(sync_middleware._compute_global_sec())
 
                 self.assertTrue(client.wait_for(lambda: len(client.sent_texts) >= 2, timeout=3.0))
                 first_batch = json.loads(client.sent_texts[1])
@@ -202,7 +202,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 )
 
                 for item in behavior_records:
-                    stream.push_display(
+                    stream_middleware.push_display(
                         "behavior",
                         {"localSec": item["localSec"], "data": item},
                     )
@@ -219,7 +219,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                     )
                 for item in gaze_records:
                     if item["localSec"] <= 22.0:
-                        stream.push_display(
+                        stream_middleware.push_display(
                             "gaze",
                             {"localSec": item["localSec"], "data": item},
                         )
@@ -229,7 +229,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                             timestamp=item["localSec"],
                         )
                 for item in tracker_records:
-                    stream.push_display(
+                    stream_middleware.push_display(
                         "tracking",
                         {"localSec": item["localSec"], "data": item},
                     )
@@ -239,10 +239,10 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         timestamp=item["localSec"],
                     )
 
-                stream.update_module_time("tracking", 22.0)
-                stream.update_module_time("gaze", 22.0)
-                stream.update_module_time("behavior", 22.0)
-                sync._try_finish_or_push(sync._compute_global_sec())
+                stream_middleware.update_module_time("tracking", 22.0)
+                stream_middleware.update_module_time("gaze", 22.0)
+                stream_middleware.update_module_time("behavior", 22.0)
+                sync_middleware._try_finish_or_push(sync_middleware._compute_global_sec())
 
                 for item in [r for r in voice_records if r["localSec"] > 22.0]:
                     bus.publish(
@@ -251,7 +251,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         timestamp=item["localSec"],
                     )
                 for item in [r for r in gaze_records if r["localSec"] > 22.0]:
-                    stream.push_display(
+                    stream_middleware.push_display(
                         "gaze",
                         {"localSec": item["localSec"], "data": item},
                     )
@@ -261,11 +261,11 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         timestamp=item["localSec"],
                     )
 
-                stream.update_module_time("tracking", 35.0)
-                stream.update_module_time("gaze", 35.0)
-                stream.update_module_time("behavior", 35.0)
-                stream.mark_owned_done({"voice", "tracking", "gaze", "behavior"}, default_sec=35.0)
-                sync._try_finish_or_push(sync._compute_global_sec())
+                stream_middleware.update_module_time("tracking", 35.0)
+                stream_middleware.update_module_time("gaze", 35.0)
+                stream_middleware.update_module_time("behavior", 35.0)
+                stream_middleware.mark_owned_done({"voice", "tracking", "gaze", "behavior"}, default_sec=35.0)
+                sync_middleware._try_finish_or_push(sync_middleware._compute_global_sec())
 
                 self.assertTrue(
                     client.wait_for(

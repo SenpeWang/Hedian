@@ -7,8 +7,8 @@ import os
 import tempfile
 import unittest
 
-from modules.voice.sentence_assembler import SentenceAssembler
-from modules.voice.speech_transcriber import process_transcribed_words
+from perception.voice.sentence_assembler import SentenceAssembler
+from perception.voice.speech_transcriber import process_transcribed_words
 from tests.helpers import FakeEventBus, ensure_redis_stub
 
 
@@ -18,9 +18,9 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         ensure_redis_stub()
-        from core.event_bus import EventTopic
         from rules.flow_recorder import FlowEventRecorder
         from rules.rule_base import RuleRegistry
+        from runtime.event_bus import EventTopic
 
         cls.EventTopic = EventTopic
         cls.FlowEventRecorder = FlowEventRecorder

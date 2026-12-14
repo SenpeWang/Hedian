@@ -11,8 +11,8 @@
 import logging
 from typing import Any
 
-from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("rules.self_ticket")
 
@@ -41,14 +41,14 @@ class SelfTicketRule(FlowRule):
         """
         return "self_ticket"
 
-    def subscribe_events(self, event_bus: EventBus) -> None:
+    def subscribe_events(self, event_bus_middleware: EventBusMiddleware) -> None:
         """订阅本制度关心的事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
-        self._event_bus = event_bus
-        event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
+        self._event_bus_middleware = event_bus_middleware
+        event_bus_middleware.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
 
     def _start_flow(self, timestamp: float, device_code: str) -> None:
         """启动自唱票流程.

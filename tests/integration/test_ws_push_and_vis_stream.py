@@ -11,8 +11,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from core.inference_stream import InferenceStream
-from core.vis_encoder import VisEncoder
+from runtime.inference_stream import InferenceStreamMiddleware
+from runtime.vis_encoder import VisEncoderMiddleware
 from tests.helpers import (
     AsyncLoopRunner,
     FakeRedis,
@@ -28,17 +28,17 @@ def _make_mp4_box(box_type: bytes, payload: bytes) -> bytes:
 
 
 class TestWSPushAndVisStreamIntegration(unittest.TestCase):
-    """VisEncoder -> VisStreamForwarder -> WSHandler 与 InferenceSync 推送集成测试."""
+    """VisEncoderMiddleware -> VisStreamForwarder -> WSHandler 与 InferenceSyncMiddleware 推送集成测试."""
 
     @classmethod
     def setUpClass(cls) -> None:
         ensure_redis_stub()
         ensure_fastapi_stub()
-        from core.inference_sync import InferenceSync
-        from web.vis_forwarder import VisStreamForwarder
-        from web.ws_handler import WSHandler
+        from interfaces.vis_forwarder import VisStreamForwarder
+        from interfaces.ws_handler import WSHandler
+        from runtime.inference_sync import InferenceSyncMiddleware
 
-        cls.InferenceSync = InferenceSync
+        cls.InferenceSyncMiddleware = InferenceSyncMiddleware
         cls.VisStreamForwarder = VisStreamForwarder
         cls.WSHandler = WSHandler
 
@@ -61,7 +61,7 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
                 client = FakeWebSocket()
                 runner.run(ws_handler.connect(client))
 
-                encoder = VisEncoder(
+                encoder_middleware = VisEncoderMiddleware(
                     view="front",
                     video_path=None,
                     fps=30.0,
@@ -71,11 +71,11 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
                 forwarder.start()
                 try:
                     with open(mp4_path, "rb") as stream_obj:
-                        encoder._proc = SimpleNamespace(
+                        encoder_middleware._proc = SimpleNamespace(
                             stdout=stream_obj,
                             wait=lambda timeout=1: 0,
                         )
-                        reader = threading.Thread(target=encoder._read_loop, daemon=True)
+                        reader = threading.Thread(target=encoder_middleware._read_loop, daemon=True)
                         reader.start()
                         reader.join(timeout=3.0)
 
@@ -92,28 +92,28 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
 
     def test_ws_late_join_snapshot_and_inference_sync_push(self) -> None:
         """后入连接补发双视角 init 帧与状态快照，随后接收对齐 batch 与 done 哨兵."""
-        import core.redis_conn
+        import infra.redis_conn
 
         fake_sync_redis = FakeRedis(decode_responses=True)
         pipeline_state = {"status": "running"}
 
         with (
-            patch.object(core.redis_conn, "get_redis_client", return_value=fake_sync_redis),
+            patch.object(infra.redis_conn, "get_redis_client", return_value=fake_sync_redis),
             AsyncLoopRunner() as runner,
         ):
-            sync = self.InferenceSync(expected_sources={"voice"}, total_sec=120.0)
-            stream = InferenceStream(fps=30.0)
+            sync_middleware = self.InferenceSyncMiddleware(expected_sources={"voice"}, total_sec=120.0)
+            stream_middleware = InferenceStreamMiddleware(fps=30.0)
             ws_handler = self.WSHandler()
             ws_handler.set_event_loop(runner.loop)
-            ws_handler.set_state_refs(120.0, pipeline_state, sync)
-            sync.set_push_callback(ws_handler.push)
+            ws_handler.set_state_refs(120.0, pipeline_state, sync_middleware)
+            sync_middleware.set_push_callback(ws_handler.push)
 
             front_init = _make_mp4_box(b"ftyp", b"front")
             pop_init = _make_mp4_box(b"ftyp", b"pop")
             ws_handler.send_vis_chunk("front", "init", front_init)
             ws_handler.send_vis_chunk("pop", "init", pop_init)
-            stream.update_module_time("voice", 12.5)
-            stream.push_display(
+            stream_middleware.update_module_time("voice", 12.5)
+            stream_middleware.push_display(
                 "voice",
                 {"localSec": 12.0, "tag": "voice", "data": {"text": "一回路"}},
             )
@@ -136,9 +136,9 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
                 },
             )
 
-            sync._try_finish_or_push(sync._compute_global_sec())
-            stream.mark_owned_done({"voice"}, default_sec=12.5)
-            sync._try_finish_or_push(sync._compute_global_sec())
+            sync_middleware._try_finish_or_push(sync_middleware._compute_global_sec())
+            stream_middleware.mark_owned_done({"voice"}, default_sec=12.5)
+            sync_middleware._try_finish_or_push(sync_middleware._compute_global_sec())
 
             self.assertTrue(
                 late_client.wait_for(

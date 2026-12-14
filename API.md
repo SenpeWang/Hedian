@@ -144,7 +144,7 @@
 | `started` | 本次成功清空旧库并触发新一轮流水线 |
 | `already_running` | 流水线已在运行，本次调用无副作用 |
 
-- **成功启动副作用（顺序执行）**：`flushdb()` 清空整库 → 重置 `WSHandler` → 写入 `pipeline:start_signal`（`ex=3600`）→ 生成 `run_id`（`YYYYmmdd_HHMMSS`）→ 重置 `InferenceSync` → 发布 `pipeline.start`（含 `run_id`）→ 状态置为 `running`。
+- **成功启动副作用（顺序执行）**：`flushdb()` 清空整库 → 重置 `WSHandler` → 写入 `pipeline:start_signal`（`ex=3600`）→ 生成 `run_id`（`YYYYmmdd_HHMMSS`）→ 重置 `InferenceSyncMiddleware` → 发布 `pipeline.start`（含 `run_id`）→ 状态置为 `running`。
 
 #### 4.2.2 `POST /stop`
 
@@ -154,7 +154,7 @@
 { "status": "stopped", "terminated_processes": 2 }
 ```
 
-- **副作用**：终止全部推理子进程 → 按前缀删除 `inference:*` / `module:*` / `pipeline:*`（**不清空无关整库，保留非前缀键**）→ 重置 `InferenceSync` → 状态置为 `idle` → 通过 WebSocket 下发 `{"source":"done","tag":"stop","data":{"reason":"user_stopped"}}`。
+- **副作用**：终止全部推理子进程 → 按前缀删除 `inference:*` / `module:*` / `pipeline:*`（**不清空无关整库，保留非前缀键**）→ 重置 `InferenceSyncMiddleware` → 状态置为 `idle` → 通过 WebSocket 下发 `{"source":"done","tag":"stop","data":{"reason":"user_stopped"}}`。
 
 #### 4.2.3 `POST /reset`
 
@@ -164,7 +164,7 @@
 { "status": "reset", "terminated_processes": 0 }
 ```
 
-- **副作用**：终止推理子进程 → `flushdb()` 清空整库 → 重置 `InferenceSync` → 调用 `ws_handler.clear_vis_cache()` 清空可视化 init 缓存 → 状态置 `idle`（**不发送 WebSocket `done` 消息**，适配页面刷新复位）。
+- **副作用**：终止推理子进程 → `flushdb()` 清空整库 → 重置 `InferenceSyncMiddleware` → 调用 `ws_handler.clear_vis_cache()` 清空可视化 init 缓存 → 状态置 `idle`（**不发送 WebSocket `done` 消息**，适配页面刷新复位）。
 
 #### 4.2.4 `/start`、`/stop`、`/reset` 副作用对比
 
@@ -321,7 +321,7 @@ curl -s -X POST http://127.0.0.1:5002/stop
 | `inference:source_done` | Hash | field = `大类.细粒度`，value = 结束时刻 `sec` | 推理源完成标记 | 无 |
 | `inference:vis_stream:{front\|pop}` | Stream | `type` ∈ `init`/`media`/`end` · `data`（bytes） | fMP4 视觉流分片缓冲 | 无 |
 | `pipeline:start_signal` | String | 启动时间戳 | 流水线启动信号标记 | `3600s` |
-| `module:events:{topic}` | Stream | `payload`（JSON `{type,data,ts}`） | `EventBus` 主题事件总线 | 无 |
+| `module:events:{topic}` | Stream | `payload`（JSON `{type,data,ts}`） | `EventBusMiddleware` 主题事件总线 | 无 |
 
 `inference:progress` 细粒度命名样例：`tracker.tracking`、`gaze.gaze`、`identity.identity`、`behavior.video_pop`、`voice.voice`。
 
@@ -329,7 +329,7 @@ curl -s -X POST http://127.0.0.1:5002/stop
 
 ## 七、事件总线（EventTopic）
 
-事件主题常量统一定义于 [core/event_bus.py](core/event_bus.py)，主题值统一遵循小写点分格式 `<发布者>.<语义>`，Stream 消息体为 `{ "type": "<topic>", "data": { }, "ts": 0.0 }`：
+事件主题常量统一定义于 [runtime/event_bus.py](runtime/event_bus.py)，主题值统一遵循小写点分格式 `<发布者>.<语义>`，Stream 消息体为 `{ "type": "<topic>", "data": { }, "ts": 0.0 }`：
 
 | 常量 | 主题值 | 发布方 | 订阅方 |
 |---|---|---|---|
@@ -343,11 +343,11 @@ curl -s -X POST http://127.0.0.1:5002/stop
 | `GAZE_ALERT` | `gaze.alert` | `gaze` | `personnel_status` |
 | `IDENTITY_ROLE` | `identity.role` | `identity`（独立进程模式） | — |
 | `IDENTITY_AWAY` | `identity.away` | `tracker` / `identity` | `personnel_status` |
-| `FLOW_STARTED` | `flow.started` | 各流程规则状态机 | `inference_sync` · `flow_recorder` · `evaluation` · `tracker` · `gaze` |
+| `FLOW_STARTED` | `flow.started` | 各流程规则状态机 | `InferenceSyncMiddleware` · `flow_recorder` · `evaluation` · `tracker` · `gaze` |
 | `FLOW_ENDED` | `flow.ended` | 各流程规则状态机 | 同上 |
 | `RULE_KEY_MOMENT` | `rule.key_moment` | 规则层 | `tracker` |
 | `SAVE_KEY_MOMENTS` | `save.key_moments` | 预留触发 | 各感知模块（经 `BaseModule` 统一订阅） |
-| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `main` |
+| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `orchestrator` |
 
 ---
 
