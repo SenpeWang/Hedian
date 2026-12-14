@@ -5,7 +5,8 @@ merge_sec 视为同一次指向）+ 遮挡宽限（grace_frames）填补短暂�
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -48,7 +49,7 @@ class FingerFileDetector(BaseDetector):
         self.role_cooldown_sec: float = role_cooldown_sec
         self.grace_frames: int = grace_frames
         self._last_pointing_frame: int = -10_000
-        self._last_pointing_role: Optional[str] = None
+        self._last_pointing_role: str | None = None
 
     def reset(self) -> None:
         """重置合并去重与遮挡宽限状态（新一轮推理解绑旧状态）."""
@@ -64,9 +65,9 @@ class FingerFileDetector(BaseDetector):
         pointing_bboxes: Sequence[Sequence[float]],
         file_bboxes: Sequence[Sequence[float]],
         frame_count: int,
-        role_classifier: Optional[PoseRoleClassifier] = None,
-        role_frame: Optional[np.ndarray] = None,
-    ) -> List[Dict[str, Any]]:
+        role_classifier: PoseRoleClassifier | None = None,
+        role_frame: np.ndarray | None = None,
+    ) -> list[dict[str, Any]]:
         """检测当前帧中是否存在手指向文件的行为.
 
         Args:
@@ -81,9 +82,9 @@ class FingerFileDetector(BaseDetector):
         Returns:
             触发事件字典列表，包含 event / state / role / contain_ratio 等字段.
         """
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         best_contain_ratio = 0.0
-        file_bboxes_hit: List[Sequence[float]] = []
+        file_bboxes_hit: list[Sequence[float]] = []
 
         for hand_bbox in pointing_bboxes:
             contain_ratio = 0.0
@@ -97,9 +98,7 @@ class FingerFileDetector(BaseDetector):
                 file_bboxes_hit.append(hand_bbox)
 
         if not file_bboxes_hit:
-            within_grace = (
-                frame_count - self._last_pointing_frame
-            ) <= self.grace_frames
+            within_grace = (frame_count - self._last_pointing_frame) <= self.grace_frames
             if within_grace and self._last_pointing_role is not None:
                 self._merge_ready(
                     self._last_pointing_role,
@@ -109,7 +108,7 @@ class FingerFileDetector(BaseDetector):
                 )
             return events
 
-        role: Optional[str] = None
+        role: str | None = None
         if role_classifier is not None:
             role = role_classifier.classify(
                 frame if role_frame is None else role_frame,
@@ -118,9 +117,7 @@ class FingerFileDetector(BaseDetector):
         self._last_pointing_frame = frame_count
         self._last_pointing_role = role
 
-        if not self._merge_ready(
-            role, frame_count, self.merge_sec, self.role_cooldown_sec
-        ):
+        if not self._merge_ready(role, frame_count, self.merge_sec, self.role_cooldown_sec):
             return events
 
         draw_trigger(frame, file_bboxes_hit, "FINGER_FILE!")

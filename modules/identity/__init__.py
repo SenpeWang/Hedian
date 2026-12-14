@@ -1,9 +1,9 @@
 """人员身份与在岗监控模块（独立进程运行）：检测 + 跟踪 + 人脸身份锁定 + 在岗/离岗判定."""
 
 from importlib import import_module
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
-_EXPORTS: Dict[str, Tuple[str, str]] = {
+_EXPORTS: dict[str, tuple[str, str]] = {
     "IdentityModule": ("modules.identity.identity_module", "IdentityModule"),
     "RoleLock": ("modules.identity.role_lock", "RoleLock"),
     "FaceRecognizer": ("modules.identity.face_recognizer", "FaceRecognizer"),
@@ -27,6 +27,6 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def __dir__() -> List[str]:
+def __dir__() -> list[str]:
     """返回包含延迟导出符号在内的模块属性列表."""
     return sorted(list(globals().keys()) + __all__)

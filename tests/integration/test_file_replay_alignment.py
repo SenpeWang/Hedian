@@ -158,9 +158,10 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 self.addCleanup(rule.reset)
             self.addCleanup(recorder.reset)
 
-            with patch.object(
-                core.redis_conn, "get_redis_client", return_value=fake_redis
-            ), AsyncLoopRunner() as runner:
+            with (
+                patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis),
+                AsyncLoopRunner() as runner,
+            ):
                 ws_handler = self.WSHandler()
                 ws_handler.set_event_loop(runner.loop)
                 client = FakeWebSocket()
@@ -192,9 +193,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 stream.update_module_time("behavior", 11.0)
                 sync._try_finish_or_push(sync._compute_global_sec())
 
-                self.assertTrue(
-                    client.wait_for(lambda: len(client.sent_texts) >= 2, timeout=3.0)
-                )
+                self.assertTrue(client.wait_for(lambda: len(client.sent_texts) >= 2, timeout=3.0))
                 first_batch = json.loads(client.sent_texts[1])
                 self.assertEqual(first_batch["globalSec"], 11.0)
                 self.assertEqual(
@@ -265,17 +264,12 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 stream.update_module_time("tracking", 35.0)
                 stream.update_module_time("gaze", 35.0)
                 stream.update_module_time("behavior", 35.0)
-                stream.mark_owned_done(
-                    {"voice", "tracking", "gaze", "behavior"}, default_sec=35.0
-                )
+                stream.mark_owned_done({"voice", "tracking", "gaze", "behavior"}, default_sec=35.0)
                 sync._try_finish_or_push(sync._compute_global_sec())
 
                 self.assertTrue(
                     client.wait_for(
-                        lambda: any(
-                            json.loads(msg).get("source") == "done"
-                            for msg in client.sent_texts
-                        ),
+                        lambda: any(json.loads(msg).get("source") == "done" for msg in client.sent_texts),
                         timeout=3.0,
                     )
                 )
@@ -294,27 +288,19 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                         self.assertLessEqual(event_item["localSec"], cutoff)
 
             delivered_voice_secs = [
-                event_item["localSec"]
-                for batch in batches
-                for event_item in batch.get("voice", [])
+                event_item["localSec"] for batch in batches for event_item in batch.get("voice", [])
             ]
             self.assertEqual(
                 delivered_voice_secs,
                 [item["localSec"] for item in voice_records],
             )
             delivered_flow_starts = [
-                event_item["data"]["flow_type"]
-                for batch in batches
-                for event_item in batch.get("flow_start", [])
+                event_item["data"]["flow_type"] for batch in batches for event_item in batch.get("flow_start", [])
             ]
             delivered_flow_ends = [
-                event_item["data"]["flow_type"]
-                for batch in batches
-                for event_item in batch.get("flow_end", [])
+                event_item["data"]["flow_type"] for batch in batches for event_item in batch.get("flow_end", [])
             ]
-            self.assertEqual(
-                delivered_flow_starts, ["normal_comm", "info_notice"]
-            )
+            self.assertEqual(delivered_flow_starts, ["normal_comm", "info_notice"])
             self.assertEqual(delivered_flow_ends, ["normal_comm", "info_notice"])
 
             with open(
@@ -336,9 +322,7 @@ class TestFileReplayAlignmentIntegration(unittest.TestCase):
                 ],
             )
             self.assertEqual(violations_doc["count"], 1)
-            self.assertEqual(
-                violations_doc["violations"][0]["event"], "PANEL_VIOLATION"
-            )
+            self.assertEqual(violations_doc["violations"][0]["event"], "PANEL_VIOLATION")
 
 
 if __name__ == "__main__":

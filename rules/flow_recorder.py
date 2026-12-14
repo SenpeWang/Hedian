@@ -11,7 +11,7 @@
 import logging
 import os
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from core.base_storage import write_json_atomic
 from core.event_bus import EventBus, EventTopic
@@ -29,14 +29,12 @@ class FlowEventRecorder:
             event_bus: 事件总线.
         """
         self._event_bus = event_bus
-        self._result_dir: Optional[str] = None
-        self._active_flows: Dict[int, Dict[str, Any]] = {}
-        self._completed_flows: List[Dict[str, Any]] = []
+        self._result_dir: str | None = None
+        self._active_flows: dict[int, dict[str, Any]] = {}
+        self._completed_flows: list[dict[str, Any]] = []
         self._lock = threading.Lock()
 
-        self._event_bus.subscribe(
-            EventTopic.FLOW_STARTED, self._on_flow_started
-        )
+        self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
         self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
         logger.info("FlowEventRecorder 已订阅 FLOW_STARTED/FLOW_ENDED")
 
@@ -59,7 +57,7 @@ class FlowEventRecorder:
             self._completed_flows.clear()
         logger.info(f"FlowEventRecorder 结果目录设置为: {result_dir}")
 
-    def _on_flow_started(self, event: Dict[str, Any]) -> None:
+    def _on_flow_started(self, event: dict[str, Any]) -> None:
         """处理流程开始事件.
 
         Args:
@@ -73,11 +71,9 @@ class FlowEventRecorder:
 
         with self._lock:
             self._active_flows[flow_id] = dict(payload)
-        logger.info(
-            f"记录流程开始 flow_id={flow_id} type={payload.get('flow_type')}"
-        )
+        logger.info(f"记录流程开始 flow_id={flow_id} type={payload.get('flow_type')}")
 
-    def _on_flow_ended(self, event: Dict[str, Any]) -> None:
+    def _on_flow_ended(self, event: dict[str, Any]) -> None:
         """处理流程结束事件：合并开始/结束信息并保存.
 
         Args:
@@ -93,41 +89,28 @@ class FlowEventRecorder:
             start_payload = self._active_flows.pop(flow_id, {})
             flow_record = {
                 "flow_id": flow_id,
-                "flow_type": payload.get(
-                    "flow_type", start_payload.get("flow_type", "unknown")
-                ),
-                "flow_start_sec": start_payload.get(
-                    "flow_start_sec", payload.get("flow_start_sec", 0)
-                ),
-                "start_source": start_payload.get(
-                    "start_source", payload.get("start_source", "unknown")
-                ),
+                "flow_type": payload.get("flow_type", start_payload.get("flow_type", "unknown")),
+                "flow_start_sec": start_payload.get("flow_start_sec", payload.get("flow_start_sec", 0)),
+                "start_source": start_payload.get("start_source", payload.get("start_source", "unknown")),
                 "flow_end_sec": payload.get("flow_end_sec", 0),
                 "end_source": payload.get("end_source", "unknown"),
                 "flow_continue_sec": payload.get(
                     "flow_continue_sec",
                     round(
-                        payload.get("flow_end_sec", 0)
-                        - start_payload.get("flow_start_sec", 0),
+                        payload.get("flow_end_sec", 0) - start_payload.get("flow_start_sec", 0),
                         2,
                     ),
                 ),
-                "device_code": payload.get(
-                    "device_code", start_payload.get("device_code", "")
-                ),
+                "device_code": payload.get("device_code", start_payload.get("device_code", "")),
                 "content_checklist": payload.get(
                     "content_checklist",
                     start_payload.get("content_checklist", {}),
                 ),
-                "sub_flows": payload.get(
-                    "sub_flows", start_payload.get("sub_flows", [])
-                ),
+                "sub_flows": payload.get("sub_flows", start_payload.get("sub_flows", [])),
             }
             self._completed_flows.append(flow_record)
 
-        logger.info(
-            f"记录流程结束 flow_id={flow_id} type={flow_record['flow_type']}"
-        )
+        logger.info(f"记录流程结束 flow_id={flow_id} type={flow_record['flow_type']}")
         self._save_flow_events()
 
     def _save_flow_events(self) -> None:

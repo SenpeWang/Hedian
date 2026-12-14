@@ -28,24 +28,35 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装 ruff 与文档检查依赖
-        run: pip install ruff pyyaml
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: 同步开发依赖
+        run: uv sync --python 3.10 --frozen --only-group dev
 
       - name: 语法检查(compileall)
-        run: python -m compileall -q main.py core modules evaluation rules web tools tests
+        run: uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
 
       - name: 禁止注释检查
-        run: python tools/check_no_comments.py
+        run: uv run --no-sync python tools/check_no_comments.py
 
       - name: 文档一致性检查
-        run: python tools/check_docs.py
+        run: uv run --no-sync python tools/check_docs.py
 
       - name: PR 文档同步提醒
         if: github.event_name == 'pull_request'
-        run: python tools/check_docs.py --pr-diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+        run: uv run --no-sync python tools/check_docs.py --pr-diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
 
       - name: 代码规范检查(ruff)
-        run: ruff check .
+        run: uv run --no-sync ruff check .
+
+      - name: 代码格式检查(ruff format)
+        run: uv run --no-sync ruff format --check .
+
+      - name: 静态类型检查(ty)
+        run: uv run --no-sync ty check
 
   unit-test:
     name: 单元测试
@@ -59,11 +70,16 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装测试依赖
-        run: pip install pyyaml numpy
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: 同步开发依赖
+        run: uv sync --python 3.10 --frozen --only-group dev
 
       - name: 单元测试(unittest)
-        run: python -m unittest discover -s tests -v
+        run: uv run --no-sync python -m unittest discover -s tests -v
 
   integration-test:
     name: 集成测试
@@ -77,11 +93,16 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装测试依赖
-        run: pip install pyyaml numpy
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: 同步开发依赖
+        run: uv sync --python 3.10 --frozen --only-group dev
 
       - name: 集成测试(unittest)
-        run: python -m unittest discover -s tests/integration -v
+        run: uv run --no-sync python -m unittest discover -s tests/integration -v
 
   frontend:
     name: 前端规范与构建

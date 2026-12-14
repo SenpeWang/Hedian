@@ -29,10 +29,7 @@ class TestQwenEvaluatorLogic(unittest.TestCase):
 
     def test_extract_score_strips_think_and_supports_fallbacks(self) -> None:
         """_extract_score 剔除 <think> 干扰后准确提取总分及兜底默认分."""
-        text_with_think = (
-            "<think>先假设总分：1分/10分，逐步复核后发现合规。</think>\n"
-            "#### 总分: 9分/10分"
-        )
+        text_with_think = "<think>先假设总分：1分/10分，逐步复核后发现合规。</think>\n#### 总分: 9分/10分"
         self.assertEqual(self.evaluator._extract_score(text_with_think), 9)
         self.assertEqual(self.evaluator._extract_score("得分: 8"), 8)
         self.assertEqual(self.evaluator._extract_score("综合成绩 7/10"), 7)
@@ -118,9 +115,7 @@ class TestFlowDataExtractorLogic(unittest.TestCase):
                 file_obj.write("{broken json")
 
             extractor = self.FlowDataExtractor(tmp, redis_client=FakeRedis())
-            voice_ev, tracker_ev, gaze_ev, behavior_ev = extractor.extract(
-                10.0, 20.0, wait=False
-            )
+            voice_ev, tracker_ev, gaze_ev, behavior_ev = extractor.extract(10.0, 20.0, wait=False)
             self.assertEqual(
                 [item["key_moment"] for item in voice_ev],
                 ["起点边界", "窗内", "终点边界"],
@@ -196,9 +191,7 @@ class TestWSHandlerUnit(unittest.TestCase):
                 (float("nan"), 0.0),
                 (-3.0, 0.0),
             ):
-                fake_sync = SimpleNamespace(
-                    _compute_global_sec=lambda val=bad_val: val
-                )
+                fake_sync = SimpleNamespace(_compute_global_sec=lambda val=bad_val: val)
                 handler.set_state_refs(120.0, pipeline_state, fake_sync)
                 ws = FakeWebSocket()
                 runner.run(handler.connect(ws))
@@ -229,9 +222,7 @@ class TestEventBusUnit(unittest.TestCase):
         import core.redis_conn
 
         fake_redis = FakeRedis(decode_responses=True)
-        with patch.object(
-            core.redis_conn, "get_redis_client", return_value=fake_redis
-        ):
+        with patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis):
             bus = self.EventBus(consumer_name="unit_bus")
             received = []
             done_event = threading.Event()

@@ -9,7 +9,7 @@
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
@@ -20,7 +20,7 @@ logger = logging.getLogger("rules.self_ticket")
 class SelfTicketRule(FlowRule):
     """自唱票制度."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化自唱票制度.
 
         Args:
@@ -66,13 +66,9 @@ class SelfTicketRule(FlowRule):
         self._confirm_closed = False
         self._begin_flow(timestamp, {"device_code": device_code})
 
-        logger.info(
-            f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s 设备={device_code}"
-        )
+        logger.info(f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s 设备={device_code}")
 
-    def _close_flow(
-        self, timestamp: float = 0, source: str = "unknown"
-    ) -> Optional[Dict[str, Any]]:
+    def _close_flow(self, timestamp: float = 0, source: str = "unknown") -> dict[str, Any] | None:
         """关闭自唱票流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -103,7 +99,7 @@ class SelfTicketRule(FlowRule):
 
         return flow
 
-    def _on_voice_intent(self, event: Dict[str, Any]) -> None:
+    def _on_voice_intent(self, event: dict[str, Any]) -> None:
         """处理语音事件.
 
         Args:

@@ -1,9 +1,9 @@
 """行为检测模块：举手（tracker 调用）+ 手指屏幕/文件检测（camPOP）."""
 
 from importlib import import_module
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
-_EXPORTS: Dict[str, Tuple[str, str]] = {
+_EXPORTS: dict[str, tuple[str, str]] = {
     "BehaviorModule": ("modules.behavior.behavior_module", "BehaviorModule"),
     "HandRaiser": ("modules.behavior.hand_raiser", "HandRaiser"),
     "FingerScreenDetector": ("modules.behavior.screen_detector", "FingerScreenDetector"),
@@ -25,6 +25,6 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def __dir__() -> List[str]:
+def __dir__() -> list[str]:
     """返回包含延迟导出符号在内的模块属性列表."""
     return sorted(list(globals().keys()) + __all__)

@@ -5,11 +5,11 @@
 
 import json
 import logging
-from typing import Any, Dict, Set
+from typing import Any
 
 logger = logging.getLogger("core.inference_stream")
 
-_SOURCE_CATEGORY: Dict[str, str] = {
+_SOURCE_CATEGORY: dict[str, str] = {
     "voice": "voice",
     "tracking": "tracker",
     "video_front": "tracker",
@@ -76,9 +76,7 @@ class InferenceStream:
         self.fps = fps
         from core.redis_conn import get_redis_client
 
-        self._redis = get_redis_client(
-            host=redis_host, port=redis_port, db=redis_db
-        )
+        self._redis = get_redis_client(host=redis_host, port=redis_port, db=redis_db)
         self._redis.ping()
         logger.info("InferenceStream (推理流写入端) Redis 连接成功")
 
@@ -87,13 +85,13 @@ class InferenceStream:
         self._event_stream_key = KEY_EVENT_STREAM
         self._source_done_key = KEY_SOURCE_DONE
 
-        self._immediate_types: Set[str] = {
+        self._immediate_types: set[str] = {
             "progress",
             "video_start",
         }
 
         self._event_counter = 0
-        self._source_last_sec: Dict[str, float] = {}
+        self._source_last_sec: dict[str, float] = {}
 
     def update_module_time(self, source: str, local_sec: float) -> None:
         """更新某个 source 的当前进度(per-source 粒度, 供对齐中间件 min 计算).
@@ -105,15 +103,11 @@ class InferenceStream:
             local_sec: 当前进度(local_sec).
         """
         try:
-            self._redis.hset(
-                self._progress_key, _progress_field(source), str(local_sec)
-            )
+            self._redis.hset(self._progress_key, _progress_field(source), str(local_sec))
         except Exception as e:
             logger.error(f"更新 source 进度失败 {source}: {e}")
 
-    def update_module_snapshot(
-        self, module_name: str, snapshot: Dict[str, Any]
-    ) -> None:
+    def update_module_snapshot(self, module_name: str, snapshot: dict[str, Any]) -> None:
         """更新模块的状态快照.
 
         Args:
@@ -129,7 +123,7 @@ class InferenceStream:
         except Exception as e:
             logger.error(f"更新模块快照失败 {module_name}: {e}")
 
-    def _get_module_snapshots(self) -> Dict[str, Dict[str, Any]]:
+    def _get_module_snapshots(self) -> dict[str, dict[str, Any]]:
         """获取所有模块的最新快照.
 
         快照无法解析时该模块记为空字典, 保证返回结构稳定.
@@ -139,18 +133,19 @@ class InferenceStream:
         """
         try:
             snapshots = self._redis.hgetall(self._snapshot_key)
-            result = {}
+            result: dict[str, dict[str, Any]] = {}
             for module_name, raw in snapshots.items():
+                key = module_name.decode() if isinstance(module_name, bytes) else str(module_name)
                 try:
-                    result[module_name] = json.loads(raw)
+                    result[key] = json.loads(raw)
                 except (json.JSONDecodeError, TypeError):
-                    result[module_name] = {}
+                    result[key] = {}
             return result
         except Exception as e:
             logger.error(f"获取上下文快照失败: {e}")
             return {}
 
-    def _append_event(self, event: Dict[str, Any], local_sec: Any) -> None:
+    def _append_event(self, event: dict[str, Any], local_sec: Any) -> None:
         """递增序号并向 Redis Stream 追加一条事件记录.
 
         Args:
@@ -167,7 +162,7 @@ class InferenceStream:
             },
         )
 
-    def push_display(self, event_type: str, data: Dict[str, Any]) -> None:
+    def push_display(self, event_type: str, data: dict[str, Any]) -> None:
         """向 Redis 推送模块推理事件.
 
         立即推送类型(progress / video_start)直接入 Stream; 其余类型必须携带
@@ -177,11 +172,8 @@ class InferenceStream:
             event_type: 事件类型, 同时作为事件的 source.
             data: 事件载荷, 时间对齐事件须含 "localSec".
         """
-        event = {"source": event_type, **data}
-        logger.debug(
-            f"InferenceStream 收到事件: source={event_type}, "
-            f"localSec={data.get('localSec', 'N/A')}"
-        )
+        event: dict[str, Any] = {"source": event_type, **data}
+        logger.debug(f"InferenceStream 收到事件: source={event_type}, localSec={data.get('localSec', 'N/A')}")
 
         try:
             if event_type in self._immediate_types:
@@ -191,9 +183,7 @@ class InferenceStream:
                 return
 
             if "localSec" not in event:
-                logger.error(
-                    f"时间对齐事件类型 '{event_type}' 必须包含 'localSec' 字段"
-                )
+                logger.error(f"时间对齐事件类型 '{event_type}' 必须包含 'localSec' 字段")
                 return
 
             self._source_last_sec[event_type] = float(event["localSec"])
@@ -201,7 +191,7 @@ class InferenceStream:
         except Exception as e:
             logger.error(f"推送推理事件失败: {event_type}, {e}")
 
-    def mark_sources_done(self, source_final_map: Dict[str, float]) -> None:
+    def mark_sources_done(self, source_final_map: dict[str, float]) -> None:
         """批量标记多个 source 推理结束.
 
         模块退出时一次性上报它产出的所有 source, 用 pipeline 减少往返.
@@ -243,10 +233,7 @@ class InferenceStream:
         """
         if not sources:
             return
-        final_map = {
-            source: self._source_last_sec.get(source, default_sec)
-            for source in sources
-        }
+        final_map = {source: self._source_last_sec.get(source, default_sec) for source in sources}
         self.mark_sources_done(final_map)
 
     def start(self) -> None:

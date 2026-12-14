@@ -129,9 +129,7 @@ class TestVoiceTextAndRing(unittest.TestCase):
         self.assertEqual(normalize_spoken_text("EES零零幺PO"), "1EAS001PO")
         self.assertEqual(normalize_spoken_text("T1RPR零零二"), "T1RPA002")
 
-        text_ok = normalize_devices_in_text(
-            "检查1EAS零零幺PO和T1RPR零零二及LCO一.二.三"
-        )
+        text_ok = normalize_devices_in_text("检查1EAS零零幺PO和T1RPR零零二及LCO一.二.三")
         self.assertIn("1EAS001PO", text_ok)
         self.assertIn("T1RPA002", text_ok)
         self.assertIn("LCO1.2.3", text_ok)
@@ -157,9 +155,7 @@ class TestVoiceTextAndRing(unittest.TestCase):
         self.assertEqual(segs[0]["start"], 1.0)
         self.assertEqual(len(segs[0]["words"]), 2)
 
-        fallback_segs = normalize_qwen_results(
-            [{"text": "纯文本段", "time_stamps": []}], total_sec=4.2
-        )
+        fallback_segs = normalize_qwen_results([{"text": "纯文本段", "time_stamps": []}], total_sec=4.2)
         self.assertEqual((fallback_segs[0]["start"], fallback_segs[0]["end"]), (0.0, 4.2))
 
         reversed_order = process_transcribed_words(

@@ -54,9 +54,7 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
         fake_redis.hset("inference:progress", "behavior.video_pop", "25.0")
 
         with tempfile.TemporaryDirectory() as tmp:
-            paths = PathConfig.from_config(
-                {"paths": {"result_root": tmp}}, base_dir=tmp
-            )
+            paths = PathConfig.from_config({"paths": {"result_root": tmp}}, base_dir=tmp)
             run_id = "eval_gate_run"
             result_dir = str(paths.get_result_dir(run_id))
 
@@ -116,10 +114,10 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
                     "prompt": f"prompt_for_{flow_data.get('flow_id')}",
                 }
 
-            with AsyncLoopRunner() as runner, patch(
-                "redis.Redis", return_value=fake_redis
-            ), patch(
-                "evaluation.flow_data_extractor.time.sleep", return_value=None
+            with (
+                AsyncLoopRunner() as runner,
+                patch("redis.Redis", return_value=fake_redis),
+                patch("evaluation.flow_data_extractor.time.sleep", return_value=None),
             ):
                 ws_handler = self.WSHandler()
                 ws_handler.set_event_loop(runner.loop)
@@ -179,19 +177,14 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
 
                 self.assertTrue(eval_entered.wait(timeout=3.0))
                 time.sleep(0.25)
-                pre_release_sources = [
-                    json.loads(msg).get("source") for msg in client.sent_texts
-                ]
+                pre_release_sources = [json.loads(msg).get("source") for msg in client.sent_texts]
                 self.assertNotIn("segment_report_stream", pre_release_sources)
                 self.assertNotIn("segment_report", pre_release_sources)
 
                 ws_handler.update_playback_sec(19.6)
                 self.assertTrue(
                     client.wait_for(
-                        lambda: any(
-                            json.loads(msg).get("source") == "segment_report"
-                            for msg in client.sent_texts
-                        ),
+                        lambda: any(json.loads(msg).get("source") == "segment_report" for msg in client.sent_texts),
                         timeout=3.0,
                     )
                 )
@@ -206,17 +199,13 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
                     "segment_report",
                 ],
             )
-            self.assertEqual(
-                ws_msgs[0]["data"]["chunk"], "<think>核查四模态证据完毕</think>"
-            )
+            self.assertEqual(ws_msgs[0]["data"]["chunk"], "<think>核查四模态证据完毕</think>")
             self.assertEqual(ws_msgs[1]["data"]["chunk"], "总分: 9分/10分")
             self.assertEqual(ws_msgs[2]["data"]["score"], 9)
             self.assertEqual(ws_msgs[2]["data"]["flow_continue_sec"], 10.0)
             self.assertEqual([item[0] for item in synced], ["flow_start", "flow_end"])
 
-            extracted_path = os.path.join(
-                result_dir, "evaluation", "extracted_supervision_1.json"
-            )
+            extracted_path = os.path.join(result_dir, "evaluation", "extracted_supervision_1.json")
             with open(extracted_path, encoding="utf-8") as file_obj:
                 extracted = json.load(file_obj)
             self.assertEqual(len(extracted["voice_events"]), 1)
@@ -228,12 +217,8 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
             self.assertEqual(len(extracted["behavior_events"]), 1)
             self.assertEqual(extracted["behavior_events"][0]["localSec"], 14.0)
 
-            qwen_detail_path = os.path.join(
-                result_dir, "qwen", "qwen_response_supervision_1.json"
-            )
-            qwen_summary_path = os.path.join(
-                result_dir, "qwen", "Qwen_segment_reports.json"
-            )
+            qwen_detail_path = os.path.join(result_dir, "qwen", "qwen_response_supervision_1.json")
+            qwen_summary_path = os.path.join(result_dir, "qwen", "Qwen_segment_reports.json")
             with open(qwen_detail_path, encoding="utf-8") as file_obj:
                 detail = json.load(file_obj)
             with open(qwen_summary_path, encoding="utf-8") as file_obj:

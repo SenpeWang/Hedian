@@ -126,9 +126,7 @@ class TestBehaviorStorageFlowIntegration(unittest.TestCase):
                 ],
             )
 
-            out_path = paths.get_result_path(
-                "run_beh", "behavior", "behavior_key_moments.json"
-            )
+            out_path = paths.get_result_path("run_beh", "behavior", "behavior_key_moments.json")
             self.assertTrue(out_path.is_file())
             self.assertFalse(os.path.exists(f"{out_path}.tmp"))
             saved = json.loads(out_path.read_text(encoding="utf-8"))

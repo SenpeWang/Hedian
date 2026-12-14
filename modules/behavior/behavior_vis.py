@@ -11,23 +11,22 @@
 可视化风格：统一黄色半透明填充 + 实线闭合边框 + 质心标签（对齐 gaze_roi_app/visualizer）。
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import cv2
 import numpy as np
 
-SCREEN_POLYGONS: List[List[Tuple[int, int]]] = [
+SCREEN_POLYGONS: list[list[tuple[int, int]]] = [
     [(1054, 799), (1549, 473), (1648, 545), (1153, 895)],
     [(1535, 459), (1608, 350), (1720, 392), (1674, 511)],
-    [(1514, 354), (1580, 239), (1684, 251), (1720, 360),
-     (1608, 350), (1535, 459)],
+    [(1514, 354), (1580, 239), (1684, 251), (1720, 360), (1608, 350), (1535, 459)],
     [(510, 1080), (1010, 780), (1188, 1008), (1093, 1080)],
 ]
 
-SCREEN_POLYGON_LABELS: List[str] = ["ROI1", "ROI2", "ROI3", "ROI4"]
+SCREEN_POLYGON_LABELS: list[str] = ["ROI1", "ROI2", "ROI3", "ROI4"]
 
 
-def screen_polygons_as_tuples() -> List[Tuple[str, np.ndarray]]:
+def screen_polygons_as_tuples() -> list[tuple[str, np.ndarray]]:
     """把模块级 ROI 定义转成 (label, contour) 结构，供 draw_roi_overlay 使用.
 
     Returns:
@@ -36,16 +35,14 @@ def screen_polygons_as_tuples() -> List[Tuple[str, np.ndarray]]:
     """
     return [
         (label, np.array(polygon, dtype=np.int32))
-        for label, polygon in zip(SCREEN_POLYGON_LABELS, SCREEN_POLYGONS)
+        for label, polygon in zip(SCREEN_POLYGON_LABELS, SCREEN_POLYGONS, strict=False)
     ]
 
 
 BASE_WIDTH, BASE_HEIGHT = 1920, 1080
 
 
-def scale_screen_polygons(
-    width: int, height: int
-) -> List[Tuple[str, np.ndarray]]:
+def scale_screen_polygons(width: int, height: int) -> list[tuple[str, np.ndarray]]:
     """把机箱多边形按实际帧尺寸等比缩放，供推理与绘制共用.
 
     Args:
@@ -63,21 +60,18 @@ def scale_screen_polygons(
         (
             label,
             np.array(
-                [
-                    (int(round(x * scale_x)), int(round(y * scale_y)))
-                    for x, y in polygon
-                ],
+                [(int(round(x * scale_x)), int(round(y * scale_y))) for x, y in polygon],
                 dtype=np.int32,
             ),
         )
-        for label, polygon in zip(SCREEN_POLYGON_LABELS, SCREEN_POLYGONS)
+        for label, polygon in zip(SCREEN_POLYGON_LABELS, SCREEN_POLYGONS, strict=False)
     ]
 
 
 def draw_roi_overlay(
     image: np.ndarray,
-    polygons: List[Tuple[str, np.ndarray]],
-    color: Tuple[int, int, int] = (0, 200, 255),
+    polygons: list[tuple[str, np.ndarray]],
+    color: tuple[int, int, int] = (0, 200, 255),
     alpha: float = 0.35,
     font_scale: float = 0.6,
     thickness: int = 2,
@@ -119,7 +113,7 @@ def draw_roi_overlay(
 
 def draw_trigger(
     frame: np.ndarray,
-    hands: Optional[List[Any]],
+    hands: list[Any] | None,
     label: str,
 ) -> None:
     """绘制事件触发框（红色粗框 + 触发标签）.
@@ -143,7 +137,7 @@ def draw_trigger(
         )
 
 
-HAND_EDGES: List[Tuple[int, int]] = [
+HAND_EDGES: list[tuple[int, int]] = [
     (0, 1),
     (1, 2),
     (2, 3),
@@ -167,7 +161,7 @@ HAND_EDGES: List[Tuple[int, int]] = [
     (0, 17),
 ]
 
-CLASS_BOX_COLORS: Dict[str, Tuple[int, int, int]] = {
+CLASS_BOX_COLORS: dict[str, tuple[int, int, int]] = {
     "hand": (0, 200, 255),
     "file": (255, 255, 0),
     "person": (0, 255, 0),
@@ -177,7 +171,7 @@ CLASS_BOX_COLORS: Dict[str, Tuple[int, int, int]] = {
 
 def draw_class_boxes(
     frame: np.ndarray,
-    detections: Optional[List[Dict[str, Any]]] = None,
+    detections: list[dict[str, Any]] | None = None,
 ) -> None:
     """按类别配色绘制 YOLO 检测框与类名标签.
 
@@ -206,7 +200,7 @@ def draw_class_boxes(
 
 def draw_hand_landmarks(
     frame: np.ndarray,
-    hands: Optional[List[Dict[str, Any]]] = None,
+    hands: list[dict[str, Any]] | None = None,
     draw_all_hands: bool = True,
 ) -> None:
     """绘制手部 21 关键点骨架：指向手 = 红框 + 白线，其余手 = 橙框 + 灰线.

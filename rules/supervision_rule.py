@@ -14,7 +14,7 @@
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
@@ -25,7 +25,7 @@ logger = logging.getLogger("rules.supervision")
 class SupervisionRule(FlowRule):
     """监护制度."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化监护制度.
 
         Args:
@@ -50,7 +50,7 @@ class SupervisionRule(FlowRule):
         self._last_hand_raise_ts = -999.0
         self._last_hand_raise_role = None
 
-        self._operator_states: Dict[str, str] = {}
+        self._operator_states: dict[str, str] = {}
         self._ever_bound = False
 
     def name(self) -> str:
@@ -69,24 +69,16 @@ class SupervisionRule(FlowRule):
         """
         self._event_bus = event_bus
         event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
-        event_bus.subscribe(
-            EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised
-        )
-        event_bus.subscribe(
-            EventTopic.BEHAVIOR_FINGER_SCREEN, self._on_finger_screen
-        )
-        event_bus.subscribe(
-            EventTopic.BEHAVIOR_FINGER_FILE, self._on_finger_file
-        )
-        event_bus.subscribe(
-            EventTopic.TRACKER_PROXIMITY, self._on_proximity_update
-        )
+        event_bus.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
+        event_bus.subscribe(EventTopic.BEHAVIOR_FINGER_SCREEN, self._on_finger_screen)
+        event_bus.subscribe(EventTopic.BEHAVIOR_FINGER_FILE, self._on_finger_file)
+        event_bus.subscribe(EventTopic.TRACKER_PROXIMITY, self._on_proximity_update)
 
     def _start_flow(
         self,
         timestamp: float,
         source: str,
-        target_role: Optional[str] = None,
+        target_role: str | None = None,
     ) -> None:
         """启动监护流程.
 
@@ -117,13 +109,9 @@ class SupervisionRule(FlowRule):
             {"start_source": source, "target_role": None},
         )
 
-        logger.info(
-            f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s source={source}"
-        )
+        logger.info(f"流程开始 flow_id={self._flow_id} @{timestamp:.1f}s source={source}")
 
-    def _close_flow(
-        self, timestamp: float = 0, source: str = "unknown"
-    ) -> Optional[Dict[str, Any]]:
+    def _close_flow(self, timestamp: float = 0, source: str = "unknown") -> dict[str, Any] | None:
         """关闭监护流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -136,9 +124,7 @@ class SupervisionRule(FlowRule):
         if not self._active:
             return None
 
-        is_supervised = getattr(self, "_ever_bound", False) or (
-            self._state == "BOUND"
-        )
+        is_supervised = getattr(self, "_ever_bound", False) or (self._state == "BOUND")
 
         if not is_supervised:
             no_bind_key_moment = {
@@ -152,9 +138,7 @@ class SupervisionRule(FlowRule):
                     no_bind_key_moment,
                     timestamp=timestamp,
                 )
-            logger.info(
-                f"监护流程结束 @{timestamp:.1f}s: 监护员未到位（未监护）"
-            )
+            logger.info(f"监护流程结束 @{timestamp:.1f}s: 监护员未到位（未监护）")
 
         closing_flow_id = self._flow_id
         flow = self._finish_flow(
@@ -178,7 +162,7 @@ class SupervisionRule(FlowRule):
 
         return flow
 
-    def _on_voice_intent(self, event: Dict[str, Any]) -> None:
+    def _on_voice_intent(self, event: dict[str, Any]) -> None:
         """处理语音事件.
 
         Args:
@@ -217,7 +201,7 @@ class SupervisionRule(FlowRule):
             elif key_moment == "核对":
                 self._checklist["verification"] = True
 
-    def _on_finger_screen(self, event: Dict[str, Any]) -> None:
+    def _on_finger_screen(self, event: dict[str, Any]) -> None:
         """处理手指指向屏幕事件.
 
         Args:
@@ -227,7 +211,7 @@ class SupervisionRule(FlowRule):
             self._checklist["finger_screen"] = True
             logger.info("监护制: 记录手指指向屏幕操作")
 
-    def _on_finger_file(self, event: Dict[str, Any]) -> None:
+    def _on_finger_file(self, event: dict[str, Any]) -> None:
         """处理手指指向文件事件（有程序分支关键特征）.
 
         Args:
@@ -237,7 +221,7 @@ class SupervisionRule(FlowRule):
             self._checklist["finger_file"] = True
             logger.info("监护制: 记录手指指向文件操作(有程序分支关键特征)")
 
-    def _on_hand_raised(self, event: Dict[str, Any]) -> None:
+    def _on_hand_raised(self, event: dict[str, Any]) -> None:
         """处理 BEHAVIOR_HAND_RAISED 举手事件.
 
         Args:
@@ -251,7 +235,7 @@ class SupervisionRule(FlowRule):
         self._last_hand_raise_role = role
         logger.debug(f"监护制: 收到举手事件 @{timestamp:.1f}s")
 
-    def _on_proximity_update(self, event: Dict[str, Any]) -> None:
+    def _on_proximity_update(self, event: dict[str, Any]) -> None:
         """处理 TRACKER_PROXIMITY 距离状态更新，实现状态机转移.
 
         Args:
@@ -265,9 +249,7 @@ class SupervisionRule(FlowRule):
         self._operator_states[operator] = state
 
         if self._active and timestamp - self._flow_start_sec > 300.0:
-            logger.warning(
-                f"监护制流程超时未结束，自动关闭 flow_id={self._flow_id}"
-            )
+            logger.warning(f"监护制流程超时未结束，自动关闭 flow_id={self._flow_id}")
             self._close_flow(timestamp, source="timeout")
             return
 
@@ -276,13 +258,9 @@ class SupervisionRule(FlowRule):
 
         any_close = any(s == "监护中" for s in self._operator_states.values())
         if self._target_role:
-            target_far = (
-                self._operator_states.get(self._target_role) == "未监护"
-            )
+            target_far = self._operator_states.get(self._target_role) == "未监护"
         else:
-            target_far = all(
-                s == "未监护" for s in self._operator_states.values()
-            )
+            target_far = all(s == "未监护" for s in self._operator_states.values())
 
         if self._state == "IDLE":
             pass
@@ -293,11 +271,7 @@ class SupervisionRule(FlowRule):
                     self._near_start_ts = timestamp
                 elif timestamp - self._near_start_ts >= self._bind_hold_sec:
                     self._target_role = next(
-                        (
-                            op
-                            for op, s in self._operator_states.items()
-                            if s == "监护中"
-                        ),
+                        (op for op, s in self._operator_states.items() if s == "监护中"),
                         None,
                     )
                     self._state = "BOUND"
@@ -330,10 +304,7 @@ class SupervisionRule(FlowRule):
                 elif timestamp - self._far_start_ts >= self._unbind_hold_sec:
                     self._state = "IDLE"
                     target_role_name = self._target_role or ""
-                    logger.info(
-                        f"状态转移: BOUND → IDLE @{timestamp:.1f}s "
-                        f"(人员离开超{self._unbind_hold_sec:.0f}秒)"
-                    )
+                    logger.info(f"状态转移: BOUND → IDLE @{timestamp:.1f}s (人员离开超{self._unbind_hold_sec:.0f}秒)")
 
                     unbind_key_moment = {
                         "localSec": round(timestamp, 2),

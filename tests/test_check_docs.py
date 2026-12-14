@@ -47,9 +47,7 @@ class TestCheckDocs(unittest.TestCase):
             rules_dir = os.path.join(tmp, "rules")
             os.makedirs(rules_dir, exist_ok=True)
             with open(os.path.join(rules_dir, "README.md"), "w", encoding="utf-8") as file_obj:
-                file_obj.write(
-                    "```text\nrules/\n├── live.py\n└── deleted_old.py\n```\n"
-                )
+                file_obj.write("```text\nrules/\n├── live.py\n└── deleted_old.py\n```\n")
             with open(os.path.join(rules_dir, "live.py"), "w", encoding="utf-8") as file_obj:
                 file_obj.write("")
 
@@ -63,10 +61,7 @@ class TestCheckDocs(unittest.TestCase):
         """正文相对死链应报错, 代码块内示例链接应忽略."""
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as file_obj:
-                file_obj.write(
-                    "```markdown\n[ignored](does_not_exist.md)\n```\n"
-                    "[broken](missing_doc.md)\n"
-                )
+                file_obj.write("```markdown\n[ignored](does_not_exist.md)\n```\n[broken](missing_doc.md)\n")
             issues = check_docs.check_relative_links(tmp)
             self.assertEqual(
                 issues,
@@ -75,24 +70,16 @@ class TestCheckDocs(unittest.TestCase):
 
     def test_pr_diff_warnings(self) -> None:
         """变更目录源码未改 README 或变更契约未改 API.md 时生成同步提醒."""
-        warn_only = check_docs.collect_doc_sync_warnings(
-            ["rules/normal_comm_rule.py", "web/http_server.py"]
-        )
+        warn_only = check_docs.collect_doc_sync_warnings(["rules/normal_comm_rule.py", "web/http_server.py"])
         self.assertTrue(any("rules/README.md" in msg for msg in warn_only))
         self.assertTrue(any("web/README.md" in msg for msg in warn_only))
         self.assertTrue(any("API.md" in msg for msg in warn_only))
 
-        synced = check_docs.collect_doc_sync_warnings(
-            ["rules/normal_comm_rule.py", "rules/README.md"]
-        )
+        synced = check_docs.collect_doc_sync_warnings(["rules/normal_comm_rule.py", "rules/README.md"])
         self.assertEqual(synced, [])
 
-        self.assertEqual(
-            check_docs.collect_doc_sync_warnings(["web/README.md"]), []
-        )
-        self.assertEqual(
-            check_docs.collect_doc_sync_warnings([".github/workflows/lint.yml"]), []
-        )
+        self.assertEqual(check_docs.collect_doc_sync_warnings(["web/README.md"]), [])
+        self.assertEqual(check_docs.collect_doc_sync_warnings([".github/workflows/lint.yml"]), [])
 
     def test_config_sections_documented_flags_missing(self) -> None:
         """config.yaml 顶层段未出现在 README 文档中时应报错."""

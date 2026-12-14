@@ -15,7 +15,6 @@ import logging
 import struct
 import subprocess
 import threading
-from typing import Optional
 
 import numpy as np
 
@@ -27,7 +26,7 @@ _MOOF = b"moof"
 _MDAT = b"mdat"
 
 
-def _read_box(stream) -> Optional[tuple]:
+def _read_box(stream) -> tuple | None:
     """从二进制流中读取一个完整 MP4 box.
 
     支持 64 位扩展 size 与 box 延伸到 EOF(size=0)两种特殊编码.
@@ -69,7 +68,7 @@ class VisEncoder:
     def __init__(
         self,
         view: str,
-        video_path: Optional[str],
+        video_path: str | None,
         fps: float,
         width: int = 0,
         height: int = 0,
@@ -107,9 +106,9 @@ class VisEncoder:
             db=redis_db,
             decode_responses=False,
         )
-        self._proc: Optional[subprocess.Popen] = None
-        self._reader: Optional[threading.Thread] = None
-        self._stderr_drain: Optional[threading.Thread] = None
+        self._proc: subprocess.Popen | None = None
+        self._reader: threading.Thread | None = None
+        self._stderr_drain: threading.Thread | None = None
         self._stopped = False
         self._init_sent = False
         self._frame_count = 0
@@ -134,7 +133,7 @@ class VisEncoder:
             "-i",
             "pipe:0",
         ]
-        if self.with_audio:
+        if self.with_audio and self.video_path is not None:
             cmd += ["-i", self.video_path, "-map", "0:v", "-map", "1:a"]
         else:
             cmd += ["-map", "0:v", "-an"]
@@ -160,7 +159,7 @@ class VisEncoder:
         return cmd
 
     @staticmethod
-    def _probe_has_audio(video_path: Optional[str]) -> bool:
+    def _probe_has_audio(video_path: str | None) -> bool:
         """用 ffprobe 探测原视频是否带音频轨.
 
         Args:
@@ -199,10 +198,7 @@ class VisEncoder:
         if not self.width or not self.height:
             raise RuntimeError("VisEncoder 启动前需设置 width/height")
         if self.with_audio and not self._probe_has_audio(self.video_path):
-            logger.warning(
-                f"VisEncoder[{self.view}] 原视频无音频轨, 改为无音频编码: "
-                f"{self.video_path}"
-            )
+            logger.warning(f"VisEncoder[{self.view}] 原视频无音频轨, 改为无音频编码: {self.video_path}")
             self.with_audio = False
         cmd = self._build_cmd()
         self._proc = subprocess.Popen(
@@ -213,13 +209,10 @@ class VisEncoder:
         )
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
-        self._stderr_drain = threading.Thread(
-            target=self._drain_stderr, daemon=True
-        )
+        self._stderr_drain = threading.Thread(target=self._drain_stderr, daemon=True)
         self._stderr_drain.start()
         logger.info(
-            f"VisEncoder[{self.view}] 启动 ffmpeg: "
-            f"{self.width}x{self.height}@{self.fps}fps audio={self.with_audio}"
+            f"VisEncoder[{self.view}] 启动 ffmpeg: {self.width}x{self.height}@{self.fps}fps audio={self.with_audio}"
         )
 
     def feed_frame(self, frame: np.ndarray) -> None:
@@ -247,7 +240,10 @@ class VisEncoder:
 
     def _read_loop(self) -> None:
         """从 ffmpeg stdout 解析 MP4 box,切分 init/media 段写 Redis Stream."""
-        stream = self._proc.stdout
+        proc = self._proc
+        if proc is None or proc.stdout is None:
+            return
+        stream = proc.stdout
         init_buf = []
         pending_moof = None
         try:
@@ -278,19 +274,14 @@ class VisEncoder:
             return_code = None
             for _ in range(15):
                 try:
-                    return_code = self._proc.wait(timeout=1)
+                    return_code = proc.wait(timeout=1)
                     break
                 except Exception:
                     continue
             if return_code is not None:
-                logger.info(
-                    f"VisEncoder[{self.view}] ffmpeg 退出 rc={return_code}, "
-                    f"共喂 {self._frame_count} 帧"
-                )
+                logger.info(f"VisEncoder[{self.view}] ffmpeg 退出 rc={return_code}, 共喂 {self._frame_count} 帧")
             else:
-                logger.warning(
-                    f"VisEncoder[{self.view}] ffmpeg 15s 未退出, 强制收尾写 end"
-                )
+                logger.warning(f"VisEncoder[{self.view}] ffmpeg 15s 未退出, 强制收尾写 end")
             self._xadd("end", b"")
 
     def _xadd(self, segment_type: str, data: bytes) -> None:
@@ -308,14 +299,15 @@ class VisEncoder:
                 approximate=True,
             )
         except Exception as e:
-            logger.error(
-                f"VisEncoder[{self.view}] xadd {segment_type} 失败: {e}"
-            )
+            logger.error(f"VisEncoder[{self.view}] xadd {segment_type} 失败: {e}")
 
     def _drain_stderr(self) -> None:
         """排空 ffmpeg stderr(防管道满阻塞),记录非进度行用于诊断."""
+        proc = self._proc
+        if proc is None or proc.stderr is None:
+            return
         try:
-            for raw in iter(self._proc.stderr.readline, b""):
+            for raw in iter(proc.stderr.readline, b""):
                 if self._stopped:
                     break
                 line = raw.decode("utf-8", "ignore").strip()
@@ -349,13 +341,12 @@ class VisEncoder:
         if self._reader:
             self._reader.join(timeout=15)
         if self._reader and self._reader.is_alive():
-            logger.warning(
-                f"VisEncoder[{self.view}] 读取线程 15s 未结束, 强制终止 ffmpeg"
-            )
-            try:
-                self._proc.kill()
-            except Exception:
-                pass
+            logger.warning(f"VisEncoder[{self.view}] 读取线程 15s 未结束, 强制终止 ffmpeg")
+            if self._proc is not None:
+                try:
+                    self._proc.kill()
+                except Exception:
+                    pass
             self._reader.join(timeout=5)
         self._stopped = True
         if self._proc:
@@ -363,6 +354,4 @@ class VisEncoder:
                 self._proc.wait(timeout=15)
             except Exception:
                 pass
-        logger.info(
-            f"VisEncoder[{self.view}] 结束,共喂 {self._frame_count} 帧"
-        )
+        logger.info(f"VisEncoder[{self.view}] 结束,共喂 {self._frame_count} 帧")

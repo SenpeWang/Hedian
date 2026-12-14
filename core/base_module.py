@@ -7,7 +7,7 @@
 import logging
 import time
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, Union
+from typing import Any
 
 from core.event_bus import EventBus, EventTopic
 from core.inference_stream import InferenceStream
@@ -34,7 +34,7 @@ class BaseModule(ABC):
         event_bus: EventBus,
         config: dict,
         paths: PathConfig,
-        inference_stream: Union[InferenceStream, InferenceSync],
+        inference_stream: InferenceStream | InferenceSync,
     ) -> None:
         """初始化模块.
 
@@ -59,9 +59,7 @@ class BaseModule(ABC):
         self._last_progress_push = 0.0
         self._last_align_log_ts = 0.0
 
-        self.event_bus.subscribe(
-            EventTopic.SAVE_KEY_MOMENTS, self._on_save_key_moments
-        )
+        self.event_bus.subscribe(EventTopic.SAVE_KEY_MOMENTS, self._on_save_key_moments)
 
     def _on_save_key_moments(self, event: dict) -> None:
         """响应评估器的 SAVE_KEY_MOMENTS 事件, 立即保存当前 key_moments.
@@ -74,13 +72,9 @@ class BaseModule(ABC):
         if self._run_id:
             try:
                 self.save_results(self._run_id)
-                self.logger.info(
-                    f"响应 SAVE_KEY_MOMENTS，已保存 {self.module_name} 结果"
-                )
+                self.logger.info(f"响应 SAVE_KEY_MOMENTS，已保存 {self.module_name} 结果")
             except Exception as e:
-                self.logger.error(
-                    f"响应 SAVE_KEY_MOMENTS 保存失败: {e}", exc_info=True
-                )
+                self.logger.error(f"响应 SAVE_KEY_MOMENTS 保存失败: {e}", exc_info=True)
 
     @property
     @abstractmethod
@@ -146,24 +140,18 @@ class BaseModule(ABC):
             self.save_results(run_id)
 
             elapsed = time.time() - self._start_time
-            self.logger.info(
-                f"模块 {self.module_name} 完成，耗时 {elapsed:.1f}s"
-            )
+            self.logger.info(f"模块 {self.module_name} 完成，耗时 {elapsed:.1f}s")
 
         except Exception as e:
-            self.logger.error(
-                f"模块 {self.module_name} 错误: {e}", exc_info=True
-            )
+            self.logger.error(f"模块 {self.module_name} 错误: {e}", exc_info=True)
         finally:
             self._running = False
             try:
-                if hasattr(self.inference_stream, "mark_owned_done"):
+                if isinstance(self.inference_stream, InferenceStream):
                     owned = self._inference_sources - self._borrowed_sources
                     self.inference_stream.mark_owned_done(owned)
             except Exception as e:
-                self.logger.warning(
-                    f"模块 {self.module_name} 上报 source 结束信号失败: {e}"
-                )
+                self.logger.warning(f"模块 {self.module_name} 上报 source 结束信号失败: {e}")
 
     def stop(self) -> None:
         """停止模块.
@@ -173,9 +161,7 @@ class BaseModule(ABC):
         self._running = False
         self.logger.info(f"模块 {self.module_name} 停止")
 
-    def update_progress(
-        self, current: float, total: Optional[float] = None
-    ) -> None:
+    def update_progress(self, current: float, total: float | None = None) -> None:
         """更新进度(per-source 写入).
 
         借用 source 与独立进度 source 跳过. 进度事件按 0.3 秒节流推送给前端.
@@ -185,12 +171,10 @@ class BaseModule(ABC):
             total: 进度总量; None 或非正数时不向前端推送.
         """
         for source in self._inference_sources:
-            if (
-                source in self._borrowed_sources
-                or source in self._independent_progress_sources
-            ):
+            if source in self._borrowed_sources or source in self._independent_progress_sources:
                 continue
-            self.inference_stream.update_module_time(source, current)
+            if isinstance(self.inference_stream, InferenceStream):
+                self.inference_stream.update_module_time(source, current)
         if total and total > 0:
             now = time.time()
             if now - self._last_progress_push >= 0.3:
@@ -208,7 +192,7 @@ class BaseModule(ABC):
                     },
                 )
 
-    def push_display(self, event_type: str, data: Dict[str, Any]) -> None:
+    def push_display(self, event_type: str, data: dict[str, Any]) -> None:
         """推送数据到推理流.
 
         非即时类型(progress / video_start 以外)自动登记为本模块归属 source.
@@ -221,9 +205,7 @@ class BaseModule(ABC):
             self._inference_sources.add(event_type)
         self.inference_stream.push_display(event_type, data)
 
-    def push_event(
-        self, msg_type: str, data: Dict[str, Any], timestamp: float = 0.0
-    ) -> None:
+    def push_event(self, msg_type: str, data: dict[str, Any], timestamp: float = 0.0) -> None:
         """推送事件到跨进程消息总线.
 
         Args:

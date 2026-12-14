@@ -15,7 +15,8 @@ import json
 import logging
 import threading
 import time
-from typing import Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 import redis
 
@@ -24,6 +25,7 @@ logger = logging.getLogger("core.event_bus")
 
 class EventTopic:
     """消息类型常量(同时也是 Redis Stream key)."""
+
     VOICE_KEY_MOMENT = "voice.key_moment"
 
     TRACKER_PROXIMITY = "tracker.proximity"
@@ -48,6 +50,7 @@ class EventTopic:
 
 class EventBus:
     """基于 Redis Stream 的发布/订阅消息总线."""
+
     STREAM_PREFIX = "module:events:"
 
     def __init__(
@@ -55,7 +58,7 @@ class EventBus:
         redis_host: str = "localhost",
         redis_port: int = 6379,
         redis_db: int = 0,
-        consumer_name: Optional[str] = None,
+        consumer_name: str | None = None,
         **kwargs,
     ) -> None:
         """初始化总线并验证 Redis 连通性.
@@ -71,26 +74,19 @@ class EventBus:
         """
         from core.redis_conn import get_redis_client
 
-        self._redis = get_redis_client(
-            host=redis_host, port=redis_port, db=redis_db
-        )
-        self._consumer_name = (
-            consumer_name or f"consumer_{int(time.time() * 1000)}"
-        )
+        self._redis = get_redis_client(host=redis_host, port=redis_port, db=redis_db)
+        self._consumer_name = consumer_name or f"consumer_{int(time.time() * 1000)}"
         self._consumer_group = f"{self._consumer_name}_group"
-        self._subscribers: Dict[str, List[Callable]] = {}
+        self._subscribers: dict[str, list[Callable]] = {}
         self._lock = threading.Lock()
-        self._listener: Optional[threading.Thread] = None
+        self._listener: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._running = False
         self._message_count = 0
 
         try:
             self._redis.ping()
-            logger.info(
-                f"Redis 连接成功: {redis_host}:{redis_port}/{redis_db}, "
-                f"消费组: {self._consumer_group}"
-            )
+            logger.info(f"Redis 连接成功: {redis_host}:{redis_port}/{redis_db}, 消费组: {self._consumer_group}")
         except redis.ConnectionError as e:
             logger.error(f"Redis 连接失败: {e}")
             raise
@@ -115,19 +111,13 @@ class EventBus:
             stream_key: Redis Stream key.
         """
         try:
-            self._redis.xgroup_create(
-                stream_key, self._consumer_group, id="0", mkstream=True
-            )
-            logger.debug(
-                f"创建消费者组: {stream_key} / {self._consumer_group}"
-            )
+            self._redis.xgroup_create(stream_key, self._consumer_group, id="0", mkstream=True)
+            logger.debug(f"创建消费者组: {stream_key} / {self._consumer_group}")
         except redis.exceptions.ResponseError as e:
             if "BUSYGROUP" not in str(e):
                 raise
 
-    def publish(
-        self, msg_type: str, data: dict, timestamp: float = 0.0
-    ) -> None:
+    def publish(self, msg_type: str, data: dict, timestamp: float = 0.0) -> None:
         """发布一条消息.
 
         Args:
@@ -163,12 +153,8 @@ class EventBus:
         stream_key = self._get_stream_key(msg_type)
         self._ensure_consumer_group(stream_key)
 
-        if self._running and (
-            self._listener is None or not self._listener.is_alive()
-        ):
-            self._listener = threading.Thread(
-                target=self._listen_loop, daemon=True
-            )
+        if self._running and (self._listener is None or not self._listener.is_alive()):
+            self._listener = threading.Thread(target=self._listen_loop, daemon=True)
             self._listener.start()
             logger.info(f"延迟启动 listener: {msg_type}")
 
@@ -191,13 +177,9 @@ class EventBus:
             for msg_type in subscribed_topics:
                 self._ensure_consumer_group(self._get_stream_key(msg_type))
 
-            self._listener = threading.Thread(
-                target=self._listen_loop, daemon=True
-            )
+            self._listener = threading.Thread(target=self._listen_loop, daemon=True)
             self._listener.start()
-            logger.info(
-                f"消息总线启动，订阅频道: {subscribed_topics}, 消费者: {self._consumer_name}"
-            )
+            logger.info(f"消息总线启动，订阅频道: {subscribed_topics}, 消费者: {self._consumer_name}")
         else:
             logger.info("消息总线启动（无订阅频道）")
 
@@ -205,19 +187,16 @@ class EventBus:
         """监听循环：动态读取订阅列表，支持运行时新增订阅."""
         while not self._stop_event.is_set():
             with self._lock:
-                stream_keys = [
-                    self._get_stream_key(msg_type)
-                    for msg_type in self._subscribers.keys()
-                ]
+                stream_keys = [self._get_stream_key(msg_type) for msg_type in self._subscribers.keys()]
 
             if not stream_keys:
                 time.sleep(0.5)
                 continue
 
-            last_ids = {key: ">" for key in stream_keys}
+            last_ids: dict[Any, Any] = {key: ">" for key in stream_keys}
 
             try:
-                stream_entries = self._redis.xreadgroup(
+                stream_entries: Any = self._redis.xreadgroup(
                     self._consumer_group,
                     self._consumer_name,
                     last_ids,
@@ -238,24 +217,16 @@ class EventBus:
                             actual_msg_type = event.get("type", msg_type)
 
                             with self._lock:
-                                callbacks = list(
-                                    self._subscribers.get(actual_msg_type, [])
-                                )
+                                callbacks = list(self._subscribers.get(actual_msg_type, []))
 
                             for callback in callbacks:
-                                self._safe_call(
-                                    callback, event, actual_msg_type
-                                )
+                                self._safe_call(callback, event, actual_msg_type)
 
-                            self._redis.xack(
-                                stream_key, self._consumer_group, entry_id
-                            )
+                            self._redis.xack(stream_key, self._consumer_group, entry_id)
 
                         except (json.JSONDecodeError, TypeError) as e:
                             logger.error(f"解析消息失败: {stream_key}, {e}")
-                            self._redis.xack(
-                                stream_key, self._consumer_group, entry_id
-                            )
+                            self._redis.xack(stream_key, self._consumer_group, entry_id)
 
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"Redis 连接断开: {e}")
@@ -267,17 +238,13 @@ class EventBus:
                         try:
                             self._ensure_consumer_group(stream_key)
                         except redis.RedisError as e:
-                            logger.warning(
-                                f"重建消费者组失败: {stream_key}, {e}"
-                            )
+                            logger.warning(f"重建消费者组失败: {stream_key}, {e}")
                     time.sleep(0.5)
                 else:
                     logger.error(f"监听循环异常: {e}")
                     time.sleep(0.1)
 
-    def _safe_call(
-        self, callback: Callable, event: dict, msg_type: str
-    ) -> None:
+    def _safe_call(self, callback: Callable, event: dict, msg_type: str) -> None:
         """调用订阅者回调, 吞掉异常并记录日志.
 
         Args:

@@ -5,7 +5,7 @@
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 
 from core.base_storage import BaseStorage
 from core.path_manager import PathConfig
@@ -24,7 +24,7 @@ class VoiceStorage(BaseStorage):
         """
         super().__init__(paths, "voice")
 
-    def save_results(self, run_id: str, events: List[Dict[str, Any]]) -> None:
+    def save_results(self, run_id: str, events: list[dict[str, Any]]) -> None:
         """把事件列表拆分为关键事件与完整文本后分别落盘.
 
         Args:
@@ -52,9 +52,7 @@ class VoiceStorage(BaseStorage):
         self.save_key_moments(run_id, key_moment_events)
         self.save_full_text(run_id, full_text)
 
-    def save_key_moments(
-        self, run_id: str, events: List[Dict[str, Any]]
-    ) -> None:
+    def save_key_moments(self, run_id: str, events: list[dict[str, Any]]) -> None:
         """把关键时刻事件原子写入 voice_key_moments.json.
 
         Args:

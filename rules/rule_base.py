@@ -10,7 +10,7 @@ import logging
 import os
 import pkgutil
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.event_bus import EventBus
 
@@ -19,6 +19,7 @@ logger = logging.getLogger("rules.base")
 
 class BaseRule(ABC):
     """所有制度的抽象基类."""
+
     @abstractmethod
     def name(self) -> str:
         """制度名称，如 'supervision', 'self_ticket'.
@@ -45,7 +46,19 @@ class BaseRule(ABC):
         """
         return getattr(self, "_active", False)
 
-    def finalize(self) -> Optional[Dict[str, Any]]:
+    def _close_flow(self, timestamp: float, source: str) -> dict[str, Any] | None:
+        """关闭当前活跃流程（子类按需覆盖）.
+
+        Args:
+            timestamp: 流程结束时间戳（秒）.
+            source: 结束来源标识.
+
+        Returns:
+            关闭的流程事件字典；未实现或无活跃流程时返回 None.
+        """
+        return None
+
+    def finalize(self) -> dict[str, Any] | None:
         """视频结束时关闭流程.
 
         若存在活跃流程则分派给子类的 _close_flow 关闭；否则直接返回 None.
@@ -83,14 +96,14 @@ class BaseRule(ABC):
 class FlowRule(BaseRule):
     """流程类制度基类, 统一管理 FLOW_STARTED / FLOW_ENDED 生命周期与状态字段."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化流程状态.
 
         Args:
             config: 制度配置字典, 可为 None.
         """
         self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
+        self._event_bus: EventBus | None = None
         self._active = False
         self._flow_id = 0
         self._flow_counter = 0
@@ -99,7 +112,7 @@ class FlowRule(BaseRule):
     def _begin_flow(
         self,
         timestamp: float,
-        extra: Optional[Dict[str, Any]] = None,
+        extra: dict[str, Any] | None = None,
     ) -> int:
         """激活流程并发布 FLOW_STARTED 事件.
 
@@ -116,7 +129,7 @@ class FlowRule(BaseRule):
         self._flow_id = self._next_flow_id()
         self._flow_start_sec = timestamp
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "flow_id": self._flow_id,
             "flow_type": self.name(),
             "flow_start_sec": timestamp,
@@ -125,17 +138,15 @@ class FlowRule(BaseRule):
             payload.update(extra)
 
         if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_STARTED, payload, timestamp=timestamp
-            )
+            self._event_bus.publish(EventTopic.FLOW_STARTED, payload, timestamp=timestamp)
         return self._flow_id
 
     def _finish_flow(
         self,
         timestamp: float,
         source: str = "unknown",
-        extra: Optional[Dict[str, Any]] = None,
-    ) -> Optional[Dict[str, Any]]:
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
         """结束当前流程、发布 FLOW_ENDED 事件并重置活跃标记.
 
         Args:
@@ -151,7 +162,7 @@ class FlowRule(BaseRule):
         if not self._active:
             return None
 
-        flow: Dict[str, Any] = {
+        flow: dict[str, Any] = {
             "flow_id": self._flow_id,
             "flow_type": self.name(),
             "flow_start_sec": self._flow_start_sec,
@@ -163,9 +174,7 @@ class FlowRule(BaseRule):
             flow.update(extra)
 
         if self._event_bus:
-            self._event_bus.publish(
-                EventTopic.FLOW_ENDED, flow, timestamp=timestamp
-            )
+            self._event_bus.publish(EventTopic.FLOW_ENDED, flow, timestamp=timestamp)
 
         self._active = False
         self._flow_id = 0
@@ -177,7 +186,7 @@ class RuleRegistry:
 
     def __init__(self) -> None:
         """初始化制度注册表."""
-        self._rules: Dict[str, BaseRule] = {}
+        self._rules: dict[str, BaseRule] = {}
 
     def register(self, rule: BaseRule) -> None:
         """注册制度到注册表.
@@ -188,7 +197,7 @@ class RuleRegistry:
         self._rules[rule.name()] = rule
         logger.info(f"注册制度: {rule.name()}")
 
-    def discover(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def discover(self, config: dict[str, Any] | None = None) -> None:
         """扫描 rules/ 子目录，动态加载规则.
 
         Args:
@@ -206,22 +215,18 @@ class RuleRegistry:
                 try:
                     module = importlib.import_module(f"rules.{name}")
                     if hasattr(module, "register"):
-                        rule_params = params_map.get(name) or params_map.get(
-                            name.removesuffix("_rule")
-                        )
+                        rule_params = params_map.get(name) or params_map.get(name.removesuffix("_rule"))
                         rule = self._build_rule(module, rule_params)
                         self._rules[rule.name()] = rule
                         logger.info(f"发现制度: {rule.name()}")
                 except Exception as error:
-                    logger.error(
-                        f"加载制度 {name} 失败: {error}", exc_info=True
-                    )
+                    logger.error(f"加载制度 {name} 失败: {error}", exc_info=True)
 
         except Exception as error:
             logger.error(f"扫描制度目录失败: {error}", exc_info=True)
 
     @staticmethod
-    def _build_rule(module, params: Optional[Dict[str, Any]]) -> BaseRule:
+    def _build_rule(module, params: dict[str, Any] | None) -> BaseRule:
         """按 register() 签名构造制度实例，兼容无参 register.
 
         Args:
@@ -236,15 +241,14 @@ class RuleRegistry:
             positional = [
                 param
                 for param in inspect.signature(register).parameters.values()
-                if param.kind
-                in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD)
+                if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD)
             ]
             accepts_config = bool(positional)
         except (TypeError, ValueError):
             accepts_config = False
         return register(params or {}) if accepts_config else register()
 
-    def get_rule(self, name: str) -> Optional[BaseRule]:
+    def get_rule(self, name: str) -> BaseRule | None:
         """按名称获取制度实例.
 
         Args:
@@ -265,14 +269,9 @@ class RuleRegistry:
             try:
                 flow = rule.finalize()
                 if flow:
-                    logger.info(
-                        f"制度 {rule.name()} finalize 关闭流程 "
-                        f"flow_id={flow.get('flow_id')}"
-                    )
+                    logger.info(f"制度 {rule.name()} finalize 关闭流程 flow_id={flow.get('flow_id')}")
             except Exception as error:
-                logger.error(
-                    f"制度 {rule.name()} finalize 失败: {error}", exc_info=True
-                )
+                logger.error(f"制度 {rule.name()} finalize 失败: {error}", exc_info=True)
             try:
                 rule.save_results(result_dir)
             except Exception as error:

@@ -16,7 +16,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, ClassVar, Dict, List, Optional, Type
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -29,6 +29,7 @@ FRAME_SEC = 0.02
 @dataclass
 class Segment:
     """一个待解码的语音区间（绝对时间，秒）."""
+
     index: int
     start: float
     end: float
@@ -49,6 +50,7 @@ class BaseSegmenter(ABC):
     子类只需实现 `_consume_frame`（逐 20ms 帧判决）与 `_finish`（收尾），
     基类负责帧缓冲、绝对时间对齐与下标编号。
     """
+
     name: ClassVar[str] = "base"
 
     def __init__(self, sample_rate: int = SAMPLE_RATE, **config: Any) -> None:
@@ -66,9 +68,7 @@ class BaseSegmenter(ABC):
         self._index = 0
         self._config = dict(config)
 
-    def push(
-        self, pcm: np.ndarray, start_sec: Optional[float] = None
-    ) -> List[Segment]:
+    def push(self, pcm: np.ndarray, start_sec: float | None = None) -> list[Segment]:
         """喂入一块 PCM，返回本次判定出的、已经闭合的语音区间.
 
         Args:
@@ -82,9 +82,7 @@ class BaseSegmenter(ABC):
             return []
         pcm = np.asarray(pcm, dtype=np.float32).reshape(-1)
         if start_sec is None:
-            start_sec = (
-                self._pending_start + len(self._pending) / self.sample_rate
-            )
+            start_sec = self._pending_start + len(self._pending) / self.sample_rate
         start_sec = float(start_sec)
 
         if self._pending.size == 0:
@@ -93,26 +91,24 @@ class BaseSegmenter(ABC):
         else:
             self._pending = np.concatenate([self._pending, pcm])
 
-        segments: List[Segment] = []
+        segments: list[Segment] = []
         while self._pending.size >= self._frame_len:
             frame = self._pending[: self._frame_len]
             frame_start = self._pending_start
             segments.extend(self._consume_frame(frame, frame_start))
-            self._pending = self._pending[self._frame_len:]
+            self._pending = self._pending[self._frame_len :]
             self._pending_start = frame_start + self._frame_dur
         return segments
 
-    def flush(self) -> List[Segment]:
+    def flush(self) -> list[Segment]:
         """流结束时收尾：处理残留采样并封闭仍在进行中的区间.
 
         Returns:
             收尾产生的区间列表.
         """
-        segments: List[Segment] = []
+        segments: list[Segment] = []
         if self._pending.size > 0:
-            segments.extend(
-                self._consume_frame(self._pending, self._pending_start)
-            )
+            segments.extend(self._consume_frame(self._pending, self._pending_start))
             self._pending = np.zeros((0,), dtype=np.float32)
         segments.extend(self._finish())
         return segments
@@ -128,7 +124,7 @@ class BaseSegmenter(ABC):
         """
         return 60.0
 
-    def describe(self) -> Dict[str, Any]:
+    def describe(self) -> dict[str, Any]:
         """返回策略名与生效参数，用于日志排查与 A/B 对比.
 
         Returns:
@@ -137,9 +133,7 @@ class BaseSegmenter(ABC):
         return {"name": self.name, **self._config}
 
     @abstractmethod
-    def _consume_frame(
-        self, frame: np.ndarray, frame_start: float
-    ) -> List[Segment]:
+    def _consume_frame(self, frame: np.ndarray, frame_start: float) -> list[Segment]:
         """处理单个 20ms 帧.
 
         Args:
@@ -151,7 +145,7 @@ class BaseSegmenter(ABC):
         """
         raise NotImplementedError
 
-    def _finish(self) -> List[Segment]:
+    def _finish(self) -> list[Segment]:
         """流结束时的收尾钩子，默认无动作.
 
         Returns:
@@ -186,6 +180,7 @@ class SilenceVadSegmenter(BaseSegmenter):
     时长硬切，而是在最近 `split_search_sec` 窗口内挑**能量最低点**切分，尽量
     避免把词切成两半。
     """
+
     name = "silence_vad"
 
     def __init__(
@@ -228,9 +223,7 @@ class SilenceVadSegmenter(BaseSegmenter):
         self._silence_run = 0.0
         self._recent: deque = deque()
 
-    def _consume_frame(
-        self, frame: np.ndarray, frame_start: float
-    ) -> List[Segment]:
+    def _consume_frame(self, frame: np.ndarray, frame_start: float) -> list[Segment]:
         """在线判决单帧：维护语音/静音状态机并产出闭合区间.
 
         Args:
@@ -251,7 +244,7 @@ class SilenceVadSegmenter(BaseSegmenter):
         while self._recent and self._recent[0][0] < cutoff:
             self._recent.popleft()
 
-        segments: List[Segment] = []
+        segments: list[Segment] = []
 
         if is_voice:
             if not self._in_speech:
@@ -270,10 +263,7 @@ class SilenceVadSegmenter(BaseSegmenter):
                 self._in_speech = False
                 self._silence_run = 0.0
 
-        if (
-            self._in_speech
-            and (frame_end - self._speech_start) >= self.max_chunk
-        ):
+        if self._in_speech and (frame_end - self._speech_start) >= self.max_chunk:
             cut = self._pick_split_point(self._speech_start + self.max_chunk)
             segment = self._emit(self._speech_start, cut)
             if segment is not None:
@@ -301,11 +291,7 @@ class SilenceVadSegmenter(BaseSegmenter):
         if not self._recent:
             return target
         lower = target - self.split_search_sec
-        window = [
-            (frame_end, db)
-            for frame_end, db in self._recent
-            if lower <= frame_end <= target + self._frame_dur
-        ]
+        window = [(frame_end, db) for frame_end, db in self._recent if lower <= frame_end <= target + self._frame_dur]
         if not window:
             return target
         min_db = min(db for _, db in window)
@@ -315,7 +301,7 @@ class SilenceVadSegmenter(BaseSegmenter):
                 return float(frame_end)
         return target
 
-    def _emit(self, start: float, end: float) -> Optional[Segment]:
+    def _emit(self, start: float, end: float) -> Segment | None:
         """按 speech_pad / min_speech 约束产出一个区间.
 
         min_speech 按**加余量前**的纯语音跨度判定（与整文件 silencedetect 语义
@@ -334,7 +320,7 @@ class SilenceVadSegmenter(BaseSegmenter):
         padded_end = end + self.speech_pad
         return self._new_segment(padded_start, padded_end)
 
-    def _finish(self) -> List[Segment]:
+    def _finish(self) -> list[Segment]:
         """收尾：封闭仍在进行中的语音段.
 
         Returns:
@@ -354,7 +340,7 @@ class SilenceVadSegmenter(BaseSegmenter):
         """
         return self.max_chunk + self.min_silence + 2 * self.speech_pad + 5.0
 
-    def describe(self) -> Dict[str, Any]:
+    def describe(self) -> dict[str, Any]:
         """返回策略名与全部生效参数，用于日志排查与 A/B 对比.
 
         Returns:
@@ -378,6 +364,7 @@ class FixedWindowSegmenter(BaseSegmenter):
     仅用于 A/B 对比：不依赖静音检测，按固定步长均匀切分。切点与语音内容无关，
     因此更容易切在字中间；配合 `boundary_overlap_sec` 与跨段句子组装可缓解。
     """
+
     name = "fixed_window"
 
     def __init__(
@@ -407,9 +394,7 @@ class FixedWindowSegmenter(BaseSegmenter):
         self._next_start = 0.0
         self._cursor_end = 0.0
 
-    def _consume_frame(
-        self, frame: np.ndarray, frame_start: float
-    ) -> List[Segment]:
+    def _consume_frame(self, frame: np.ndarray, frame_start: float) -> list[Segment]:
         """推进游标并在窗口填满时产出区间.
 
         Args:
@@ -420,17 +405,13 @@ class FixedWindowSegmenter(BaseSegmenter):
             该帧触发的闭合区间列表.
         """
         self._cursor_end = frame_start + len(frame) / self.sample_rate
-        segments: List[Segment] = []
+        segments: list[Segment] = []
         while self._next_start + self.window_sec <= self._cursor_end:
-            segments.append(
-                self._new_segment(
-                    self._next_start, self._next_start + self.window_sec
-                )
-            )
+            segments.append(self._new_segment(self._next_start, self._next_start + self.window_sec))
             self._next_start += self._step
         return segments
 
-    def _finish(self) -> List[Segment]:
+    def _finish(self) -> list[Segment]:
         """收尾：产出最后一个不足整窗但足够长的残窗.
 
         Returns:
@@ -449,7 +430,7 @@ class FixedWindowSegmenter(BaseSegmenter):
         """
         return self.window_sec + 5.0
 
-    def describe(self) -> Dict[str, Any]:
+    def describe(self) -> dict[str, Any]:
         """返回策略名与全部生效参数，用于日志排查与 A/B 对比.
 
         Returns:
@@ -463,10 +444,10 @@ class FixedWindowSegmenter(BaseSegmenter):
         }
 
 
-_SEGMENTER_REGISTRY: Dict[str, Type[BaseSegmenter]] = {}
+_SEGMENTER_REGISTRY: dict[str, type[BaseSegmenter]] = {}
 
 
-def register_segmenter(cls: Type[BaseSegmenter]) -> Type[BaseSegmenter]:
+def register_segmenter(cls: type[BaseSegmenter]) -> type[BaseSegmenter]:
     """把切片策略注册进全局表.
 
     Args:
@@ -479,7 +460,7 @@ def register_segmenter(cls: Type[BaseSegmenter]) -> Type[BaseSegmenter]:
     return cls
 
 
-def available_segmenters() -> List[str]:
+def available_segmenters() -> list[str]:
     """列出所有已注册的切片策略名.
 
     Returns:
@@ -488,9 +469,7 @@ def available_segmenters() -> List[str]:
     return sorted(_SEGMENTER_REGISTRY)
 
 
-def build_segmenter(
-    name: str, sample_rate: int = SAMPLE_RATE, **config: Any
-) -> BaseSegmenter:
+def build_segmenter(name: str, sample_rate: int = SAMPLE_RATE, **config: Any) -> BaseSegmenter:
     """按名字构造切片策略实例.
 
     Args:
@@ -506,9 +485,7 @@ def build_segmenter(
     """
     key = str(name or "").strip()
     if key not in _SEGMENTER_REGISTRY:
-        raise ValueError(
-            f"未知切片策略 '{name}'，可选: {available_segmenters()}"
-        )
+        raise ValueError(f"未知切片策略 '{name}'，可选: {available_segmenters()}")
     return _SEGMENTER_REGISTRY[key](sample_rate=sample_rate, **config)
 
 

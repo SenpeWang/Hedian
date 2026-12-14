@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -108,12 +108,12 @@ class FaceRecognizer:
         self.det_score = float(det_score)
         logger.info(
             "InsightFace 就绪: model=%s ctx_id=%s det_size=%d",
-            model_name, ctx_id, det_size,
+            model_name,
+            ctx_id,
+            det_size,
         )
 
-    def extract(
-        self, frame: np.ndarray, box: Sequence[float], pad_ratio: float = 0.08
-    ) -> Optional[np.ndarray]:
+    def extract(self, frame: np.ndarray, box: Sequence[float], pad_ratio: float = 0.08) -> np.ndarray | None:
         """从人体框内裁人脸并提取特征.
 
         Args:
@@ -165,7 +165,7 @@ class FaceRecognizer:
         return emb / norm
 
     @staticmethod
-    def stack(templates: List[np.ndarray]) -> Optional[np.ndarray]:
+    def stack(templates: list[np.ndarray]) -> np.ndarray | None:
         """把模板列表堆成矩阵.
 
         Args:

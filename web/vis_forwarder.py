@@ -13,7 +13,7 @@
 import logging
 import threading
 import time
-from typing import Any, List
+from typing import Any
 
 from core.vis_encoder import KEY_PREFIX
 
@@ -49,7 +49,7 @@ class VisStreamForwarder:
         )
         self._views = ("front", "pop")
         self._stop = threading.Event()
-        self._threads: List[threading.Thread] = []
+        self._threads: list[threading.Thread] = []
 
     def start(self) -> None:
         """启动 front/pop 两条消费线程."""
@@ -82,10 +82,7 @@ class VisStreamForwarder:
         try:
             self._consume_loop(view, key, last_id)
         finally:
-            logger.info(
-                f"VisStreamForwarder[{view}] 消费线程退出 "
-                f"(stop={self._stop.is_set()})"
-            )
+            logger.info(f"VisStreamForwarder[{view}] 消费线程退出 (stop={self._stop.is_set()})")
 
     def _consume_loop(self, view: str, key: str, last_id: str) -> None:
         """消费循环主体（拆出以便记录线程进出与转发计数）.
@@ -98,24 +95,16 @@ class VisStreamForwarder:
         forwarded = 0
         while not self._stop.is_set():
             try:
-                stream_entries = self._redis.xread(
-                    {key: last_id}, count=64, block=500
-                )
+                streams: dict[Any, Any] = {key: last_id}
+                stream_entries: Any = self._redis.xread(streams, count=64, block=500)
                 if not stream_entries:
                     continue
                 for _stream_key, entries in stream_entries:
                     for entry_id, fields in entries:
-                        last_id = (
-                            entry_id.decode()
-                            if isinstance(entry_id, bytes)
-                            else entry_id
-                        )
+                        last_id = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
                         forwarded += 1
                         if forwarded == 1 or forwarded % 300 == 0:
-                            logger.info(
-                                f"VisStreamForwarder[{view}] 已转发 {forwarded} 段 "
-                                f"(last_id={last_id})"
-                            )
+                            logger.info(f"VisStreamForwarder[{view}] 已转发 {forwarded} 段 (last_id={last_id})")
                         seg_type = fields.get(b"type", b"").decode()
                         data = fields.get(b"data", b"")
                         if seg_type == "end":

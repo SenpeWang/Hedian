@@ -5,7 +5,8 @@
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -60,11 +61,11 @@ class FingerScreenDetector(BaseDetector):
         self,
         frame: np.ndarray,
         pointing_bboxes: Sequence[Sequence[float]],
-        screen_polygons: Sequence[Tuple[str, np.ndarray]],
+        screen_polygons: Sequence[tuple[str, np.ndarray]],
         frame_count: int,
-        role_classifier: Optional[PoseRoleClassifier] = None,
-        role_frame: Optional[np.ndarray] = None,
-    ) -> List[Dict[str, Any]]:
+        role_classifier: PoseRoleClassifier | None = None,
+        role_frame: np.ndarray | None = None,
+    ) -> list[dict[str, Any]]:
         """检测当前帧中是否存在手指向屏幕的行为.
 
         Args:
@@ -79,10 +80,10 @@ class FingerScreenDetector(BaseDetector):
         Returns:
             触发事件字典列表，包含 event / state / role / overlap_ratio 等字段.
         """
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         best_overlap_ratio = 0.0
         best_distance = float("inf")
-        triggered_bboxes: List[Sequence[float]] = []
+        triggered_bboxes: list[Sequence[float]] = []
 
         for hand_bbox in pointing_bboxes:
             hit = False
@@ -91,10 +92,7 @@ class FingerScreenDetector(BaseDetector):
                 distance = bbox_to_polygon_distance(hand_bbox, polygon)
                 best_overlap_ratio = max(best_overlap_ratio, overlap_ratio)
                 best_distance = min(best_distance, distance)
-                if (
-                    overlap_ratio > self.screen_overlap_threshold
-                    or distance < self.max_distance
-                ):
+                if overlap_ratio > self.screen_overlap_threshold or distance < self.max_distance:
                     hit = True
             if hit:
                 triggered_bboxes.append(hand_bbox)
@@ -115,7 +113,7 @@ class FingerScreenDetector(BaseDetector):
             return events
 
         self._mark_event(frame_count)
-        role: Optional[str] = None
+        role: str | None = None
         if role_classifier is not None:
             role = role_classifier.classify(
                 frame if role_frame is None else role_frame,

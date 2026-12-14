@@ -11,7 +11,8 @@ pointing_hand）检测，对候选手框提取 MediaPipe 21 关键点并判定�
 import logging
 import threading
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 import cv2
 import numpy as np
@@ -22,7 +23,6 @@ from core.event_bus import EventBus, EventTopic
 from core.inference_stream import InferenceStream
 from core.path_manager import PathConfig
 from core.vis_encoder import VisEncoder
-
 from modules.behavior.behavior_utils import (
     HandLandmarkExtractor,
     PoseRoleClassifier,
@@ -41,7 +41,7 @@ from modules.behavior.storage_behavior import BehaviorStorage
 
 logger = logging.getLogger("module.behavior")
 
-_EVENT_TOPIC_MAP: Dict[str, EventTopic] = {
+_EVENT_TOPIC_MAP: dict[str, EventTopic] = {
     "FINGER_SCREEN": EventTopic.BEHAVIOR_FINGER_SCREEN,
     "FINGER_FILE": EventTopic.BEHAVIOR_FINGER_FILE,
 }
@@ -60,7 +60,7 @@ class BehaviorModule(BaseModule):
     def __init__(
         self,
         event_bus: EventBus,
-        config: Dict[str, Any],
+        config: dict[str, Any],
         paths: PathConfig,
         inference_stream: InferenceStream,
     ) -> None:
@@ -73,18 +73,18 @@ class BehaviorModule(BaseModule):
             inference_stream: 前端推理流推送通道.
         """
         super().__init__(event_bus, config, paths, inference_stream)
-        self._model: Optional[YOLO] = None
-        self._union_model: Optional[YOLO] = None
-        self._extractor: Optional[HandLandmarkExtractor] = None
-        self._role_classifier: Optional[PoseRoleClassifier] = None
-        self._screen_detector: Optional[FingerScreenDetector] = None
-        self._file_detector: Optional[FingerFileDetector] = None
-        self._result_storage: Optional[BehaviorStorage] = None
-        self._vis_encoder: Optional[VisEncoder] = None
-        self._events: List[Dict[str, Any]] = []
+        self._model: YOLO | None = None
+        self._union_model: YOLO | None = None
+        self._extractor: HandLandmarkExtractor | None = None
+        self._role_classifier: PoseRoleClassifier | None = None
+        self._screen_detector: FingerScreenDetector | None = None
+        self._file_detector: FingerFileDetector | None = None
+        self._result_storage: BehaviorStorage | None = None
+        self._vis_encoder: VisEncoder | None = None
+        self._events: list[dict[str, Any]] = []
         self._events_lock: threading.Lock = threading.Lock()
         self._last_progress_push: float = 0.0
-        self._screen_polygons: List[Tuple[str, np.ndarray]] = []
+        self._screen_polygons: list[tuple[str, np.ndarray]] = []
 
     @property
     def module_name(self) -> str:
@@ -124,68 +124,40 @@ class BehaviorModule(BaseModule):
 
             fps = self._read_video_fps("pop")
 
-            weights_path = self._resolve_path(
-                str(detection_config.get("weights", "")), _DEFAULT_WEIGHTS
-            )
+            weights_path = self._resolve_path(str(detection_config.get("weights", "")), _DEFAULT_WEIGHTS)
             pose_model_path = self._resolve_path(
                 str(detection_config.get("pose_model", "")),
                 _DEFAULT_POSE_MODEL,
             )
-            union_configured = detection_config.get(
-                "union_weights", _DEFAULT_UNION_WEIGHTS
-            )
+            union_configured = detection_config.get("union_weights", _DEFAULT_UNION_WEIGHTS)
             union_weights_path = (
-                self._resolve_path(
-                    str(union_configured), _DEFAULT_UNION_WEIGHTS
-                )
-                if union_configured
-                else ""
+                self._resolve_path(str(union_configured), _DEFAULT_UNION_WEIGHTS) if union_configured else ""
             )
 
             self._device = str(detection_config.get("device", "0"))
             self._confidence = float(detection_config.get("confidence", 0.25))
-            self._frame_step = max(
-                1, int(detection_config.get("frame_step", 8))
-            )
+            self._frame_step = max(1, int(detection_config.get("frame_step", 8)))
             self._pad_ratio = float(detection_config.get("pad_ratio", 0.8))
             self._target_size = int(detection_config.get("target_size", 480))
-            self._other_hand_iou = float(
-                detection_config.get("other_hand_iou", 0.2)
-            )
+            self._other_hand_iou = float(detection_config.get("other_hand_iou", 0.2))
             self._union_iou = float(detection_config.get("union_iou", 0.5))
-            self._draw_all_hands = bool(
-                detection_config.get("draw_all_hands", True)
-            )
-            self._four_class_confidence_hi = float(
-                detection_config.get("four_class_confidence_hi", 0.5)
-            )
-            self._four_class_confidence_lo = float(
-                detection_config.get("four_class_confidence_lo", 0.25)
-            )
+            self._draw_all_hands = bool(detection_config.get("draw_all_hands", True))
+            self._four_class_confidence_hi = float(detection_config.get("four_class_confidence_hi", 0.5))
+            self._four_class_confidence_lo = float(detection_config.get("four_class_confidence_lo", 0.25))
             self._judge_kwargs = {
-                "straight_angle": float(
-                    detection_config.get("straight_angle", 165.0)
-                ),
+                "straight_angle": float(detection_config.get("straight_angle", 165.0)),
                 "flex_angle": float(detection_config.get("flex_angle", 160.0)),
-                "straight_angle_relaxed": float(
-                    detection_config.get("straight_angle_relaxed", 130.0)
-                ),
+                "straight_angle_relaxed": float(detection_config.get("straight_angle_relaxed", 130.0)),
                 "point_gap": float(detection_config.get("point_gap", 35.0)),
-                "try_mirrored_order": bool(
-                    detection_config.get("try_mirrored_order", True)
-                ),
-                "point_thumb_gap": float(
-                    detection_config.get("point_thumb_gap", 0.60)
-                ),
+                "try_mirrored_order": bool(detection_config.get("try_mirrored_order", True)),
+                "point_thumb_gap": float(detection_config.get("point_thumb_gap", 0.60)),
             }
 
             logger.info(f"加载行为检测模型: {weights_path}")
             self._model = YOLO(weights_path)
             self._class_hand = self._class_index_by_name("hand", 0)
             self._class_file = self._class_index_by_name("file", 1)
-            self._class_pointing_hand = self._class_index_by_name(
-                "pointing_hand", -1
-            )
+            self._class_pointing_hand = self._class_index_by_name("pointing_hand", -1)
             self._candidate_classes = {self._class_hand}
             if self._class_pointing_hand >= 0:
                 self._candidate_classes.add(self._class_pointing_hand)
@@ -196,45 +168,33 @@ class BehaviorModule(BaseModule):
 
             self._extractor = HandLandmarkExtractor(
                 max_num_hands=int(detection_config.get("max_num_hands", 2)),
-                min_detection_confidence=float(
-                    detection_config.get("mp_detection_confidence", 0.3)
-                ),
+                min_detection_confidence=float(detection_config.get("mp_detection_confidence", 0.3)),
             )
             self._role_classifier = PoseRoleClassifier(pose_model_path)
 
             self._screen_detector = FingerScreenDetector(
-                screen_overlap_threshold=float(
-                    screen_config.get("screen_overlap_threshold", 0.2)
-                ),
+                screen_overlap_threshold=float(screen_config.get("screen_overlap_threshold", 0.2)),
                 max_distance=int(screen_config.get("max_dist", 10)),
                 cooldown_sec=float(screen_config.get("cooldown_sec", 1.5)),
                 fps=fps,
                 debounce_frames=int(screen_config.get("debounce_frames", 3)),
             )
             self._file_detector = FingerFileDetector(
-                file_contain_threshold=float(
-                    file_config.get("file_contain_threshold", 0.7)
-                ),
+                file_contain_threshold=float(file_config.get("file_contain_threshold", 0.7)),
                 merge_sec=float(file_config.get("merge_sec", 5.0)),
-                role_cooldown_sec=float(
-                    file_config.get("role_cooldown_sec", 1.5)
-                ),
+                role_cooldown_sec=float(file_config.get("role_cooldown_sec", 1.5)),
                 grace_frames=int(file_config.get("grace_frames", 12)),
                 fps=fps,
             )
 
             self._result_storage = BehaviorStorage(self.paths)
-            self.event_bus.subscribe(
-                EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised
-            )
+            self.event_bus.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
 
             logger.info("行为检测模块初始化完成")
             return True
 
         except Exception as init_error:
-            logger.error(
-                f"行为检测模块初始化失败: {init_error}", exc_info=True
-            )
+            logger.error(f"行为检测模块初始化失败: {init_error}", exc_info=True)
             return False
 
     def _class_index_by_name(self, class_name: str, default_index: int) -> int:
@@ -266,29 +226,22 @@ class BehaviorModule(BaseModule):
             RuntimeError: 视频无法打开或帧率读取失败.
         """
         videos_config = self.config.get("videos", {})
-        rel_path = videos_config.get(
-            video_key, f"data/videos/cam{video_key.upper()}.mpg"
-        )
+        rel_path = videos_config.get(video_key, f"data/videos/cam{video_key.upper()}.mpg")
         abs_path = str(self.paths.base_dir / rel_path)
         cap = cv2.VideoCapture(abs_path)
         if not cap.isOpened():
-            raise RuntimeError(
-                f"无法打开视频读取帧率 ({video_key}): {abs_path}"
-            )
+            raise RuntimeError(f"无法打开视频读取帧率 ({video_key}): {abs_path}")
         fps = cap.get(cv2.CAP_PROP_FPS)
         cap.release()
         if not fps or fps <= 0:
-            raise RuntimeError(
-                f"读取视频帧率失败 ({video_key}, CAP_PROP_FPS={fps}): "
-                f"{abs_path}"
-            )
+            raise RuntimeError(f"读取视频帧率失败 ({video_key}, CAP_PROP_FPS={fps}): {abs_path}")
         return float(fps)
 
     def _append_event(
         self,
         local_sec: float,
         key_moment: str,
-        role: Optional[str] = None,
+        role: str | None = None,
     ) -> None:
         """线程安全地收集关键事件 + 实时落盘.
 
@@ -297,7 +250,7 @@ class BehaviorModule(BaseModule):
             key_moment: 关键时刻描述文本.
             role: 行为人角色，不可判定时为 None.
         """
-        event: Dict[str, Any] = {
+        event: dict[str, Any] = {
             "localSec": round(local_sec, 2),
             "key_moment": key_moment,
             "source": "behavior",
@@ -312,7 +265,7 @@ class BehaviorModule(BaseModule):
             except Exception as disk_error:
                 logger.warning(f"实时落盘行为事件失败: {disk_error}")
 
-    def _on_hand_raised(self, event: Dict[str, Any]) -> None:
+    def _on_hand_raised(self, event: dict[str, Any]) -> None:
         """订阅 BEHAVIOR_HAND_RAISED 事件的回调函数.
 
         Args:
@@ -351,7 +304,7 @@ class BehaviorModule(BaseModule):
             return rule_pointing
         return False
 
-    def _detect_hands(self, frame: Any) -> Dict[str, Any]:
+    def _detect_hands(self, frame: Any) -> dict[str, Any]:
         """跑一次 YOLO 四分类（可并集召回） + MediaPipe，返回手框与指向判定.
 
         Args:
@@ -368,17 +321,14 @@ class BehaviorModule(BaseModule):
             verbose=False,
         )[0]
         names = getattr(self._model, "names", {}) or {}
-        detections: List[Dict[str, Any]] = []
+        detections: list[dict[str, Any]] = []
         for index in range(len(result.boxes)):
             class_index = int(result.boxes.cls[index])
             detections.append(
                 {
                     "cls": class_index,
                     "name": names.get(class_index, str(class_index)),
-                    "bbox": tuple(
-                        int(value)
-                        for value in result.boxes.xyxy[index].cpu().numpy()
-                    ),
+                    "bbox": tuple(int(value) for value in result.boxes.xyxy[index].cpu().numpy()),
                     "confidence": float(result.boxes.conf[index]),
                 }
             )
@@ -394,14 +344,8 @@ class BehaviorModule(BaseModule):
             for index in range(len(union_result.boxes)):
                 if int(union_result.boxes.cls[index]) != self._class_hand:
                     continue
-                union_bbox = tuple(
-                    int(value)
-                    for value in union_result.boxes.xyxy[index].cpu().numpy()
-                )
-                if any(
-                    bbox_iou(union_bbox, bbox) >= self._union_iou
-                    for bbox in existing_bboxes
-                ):
+                union_bbox = tuple(int(value) for value in union_result.boxes.xyxy[index].cpu().numpy())
+                if any(bbox_iou(union_bbox, bbox) >= self._union_iou for bbox in existing_bboxes):
                     continue
                 detections.append(
                     {
@@ -413,26 +357,17 @@ class BehaviorModule(BaseModule):
                 )
                 existing_bboxes.append(union_bbox)
 
-        file_bboxes = [
-            item["bbox"]
-            for item in detections
-            if item["cls"] == self._class_file
-        ]
-        candidates = [
-            item
-            for item in detections
-            if item["cls"] in self._candidate_classes
-        ]
+        file_bboxes = [item["bbox"] for item in detections if item["cls"] == self._class_file]
+        candidates = [item for item in detections if item["cls"] in self._candidate_classes]
         candidate_bboxes = [item["bbox"] for item in candidates]
 
-        hand_marks: List[Dict[str, Any]] = []
-        pointing_bboxes: List[Sequence[float]] = []
+        hand_marks: list[dict[str, Any]] = []
+        pointing_bboxes: list[Sequence[float]] = []
         for candidate in candidates:
             other_bboxes = [
                 bbox
                 for bbox in candidate_bboxes
-                if bbox != candidate["bbox"]
-                and bbox_iou(bbox, candidate["bbox"]) < self._other_hand_iou
+                if bbox != candidate["bbox"] and bbox_iou(bbox, candidate["bbox"]) < self._other_hand_iou
             ]
             landmarks = self._extractor.extract(
                 frame,
@@ -444,9 +379,7 @@ class BehaviorModule(BaseModule):
             if landmarks is None:
                 rule_pointing = False
             else:
-                rule_pointing, _ = judge_pointing(
-                    landmarks, **self._judge_kwargs
-                )
+                rule_pointing, _ = judge_pointing(landmarks, **self._judge_kwargs)
             is_pointing = self._fuse_pointing(
                 candidate["cls"] == self._class_pointing_hand,
                 candidate["confidence"],
@@ -484,19 +417,14 @@ class BehaviorModule(BaseModule):
 
             raw_fps = video_capture.get(cv2.CAP_PROP_FPS)
             if not raw_fps or raw_fps <= 0:
-                raise RuntimeError(
-                    f"读取 pop 视频帧率失败(CAP_PROP_FPS={raw_fps})"
-                )
+                raise RuntimeError(f"读取 pop 视频帧率失败(CAP_PROP_FPS={raw_fps})")
             fps = float(raw_fps)
             total_frames = int(video_capture.get(cv2.CAP_PROP_FRAME_COUNT))
             total_sec = (total_frames / fps) if total_frames > 0 else 0.0
             frame_count = 0
-            cached_hands: Optional[Dict[str, Any]] = None
+            cached_hands: dict[str, Any] | None = None
 
-            logger.info(
-                f"[pop_view] 开始处理: {video_path} "
-                f"({total_frames}帧, {fps:.1f}fps, 跳帧 {self._frame_step})"
-            )
+            logger.info(f"[pop_view] 开始处理: {video_path} ({total_frames}帧, {fps:.1f}fps, 跳帧 {self._frame_step})")
 
             self._vis_encoder = VisEncoder(
                 view="pop",
@@ -516,16 +444,12 @@ class BehaviorModule(BaseModule):
                 frame_count += 1
                 timestamp = frame_count / fps
 
-                self.inference_stream.update_module_time(
-                    video_source, timestamp
-                )
+                self.inference_stream.update_module_time(video_source, timestamp)
                 if total_frames > 0:
                     now = time.time()
                     if now - self._last_progress_push >= 0.3:
                         self._last_progress_push = now
-                        progress_percentage = min(
-                            100.0, timestamp / total_sec * 100
-                        )
+                        progress_percentage = min(100.0, timestamp / total_sec * 100)
                         self.push_display(
                             "progress",
                             {
@@ -540,9 +464,7 @@ class BehaviorModule(BaseModule):
 
                 if not self._screen_polygons:
                     frame_height, frame_width = frame.shape[:2]
-                    self._screen_polygons = scale_screen_polygons(
-                        frame_width, frame_height
-                    )
+                    self._screen_polygons = scale_screen_polygons(frame_width, frame_height)
 
                 if frame_count % self._frame_step == 1 or cached_hands is None:
                     cached_hands = self._detect_hands(frame)
@@ -557,7 +479,7 @@ class BehaviorModule(BaseModule):
                     draw_all_hands=self._draw_all_hands,
                 )
 
-                events: List[Dict[str, Any]] = []
+                events: list[dict[str, Any]] = []
                 events += self._screen_detector.detect(
                     frame,
                     cached_hands["pointing_bboxes"],
@@ -584,39 +506,23 @@ class BehaviorModule(BaseModule):
                 for event in events:
                     event_sec = round(event.get("localSec", timestamp), 2)
                     role = event.get("role")
-                    self._append_event(
-                        event_sec, event.get("state", "behavior"), role
-                    )
+                    self._append_event(event_sec, event.get("state", "behavior"), role)
 
                     payload = {
                         "localSec": event_sec,
                         "tag": event.get("event", "behavior"),
-                        "data": {
-                            key: value
-                            for key, value in event.items()
-                            if key != "localSec"
-                        },
+                        "data": {key: value for key, value in event.items() if key != "localSec"},
                     }
                     self.push_display("behavior", payload)
                     topic = _EVENT_TOPIC_MAP.get(event.get("event", ""))
                     if topic is None:
-                        logger.warning(
-                            f"未知行为事件类型: {event.get('event')}，"
-                            "跳过事件流推送"
-                        )
+                        logger.warning(f"未知行为事件类型: {event.get('event')}，跳过事件流推送")
                         continue
                     self.push_event(topic, payload, timestamp=event_sec)
 
                 if frame_count % 300 == 0:
-                    progress_percentage = (
-                        frame_count * 100 // total_frames
-                        if total_frames
-                        else 0
-                    )
-                    logger.info(
-                        f"[pop_view] {frame_count}/{total_frames}帧 "
-                        f"{progress_percentage}%"
-                    )
+                    progress_percentage = frame_count * 100 // total_frames if total_frames else 0
+                    logger.info(f"[pop_view] {frame_count}/{total_frames}帧 {progress_percentage}%")
 
             video_capture.release()
             if self._vis_encoder is not None:
@@ -624,9 +530,7 @@ class BehaviorModule(BaseModule):
             logger.info(f"[pop_view] 完成，共 {frame_count} 帧")
 
         except Exception as pop_error:
-            logger.error(
-                f"[pop_view] 视频处理失败: {pop_error}", exc_info=True
-            )
+            logger.error(f"[pop_view] 视频处理失败: {pop_error}", exc_info=True)
 
     def process_video(self, video_path: str) -> None:
         """在单一 pop 视角上处理指向检测.
@@ -636,13 +540,9 @@ class BehaviorModule(BaseModule):
         """
         videos_config = self.config.get("videos", {})
         base_dir = self.paths.base_dir
-        pop_video = str(
-            base_dir / videos_config.get("pop", "data/videos/camPOP.mpg")
-        )
+        pop_video = str(base_dir / videos_config.get("pop", "data/videos/camPOP.mpg"))
 
-        logger.info(
-            f"pop 视角指向检测（YOLO 四分类 + MediaPipe）: {pop_video}"
-        )
+        logger.info(f"pop 视角指向检测（YOLO 四分类 + MediaPipe）: {pop_video}")
         self._process_pop_view(pop_video, "video_pop")
         logger.info(f"pop 视角处理完成，共 {len(self._events)} 条事件")
 

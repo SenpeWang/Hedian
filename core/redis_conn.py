@@ -4,12 +4,11 @@
 """
 
 import threading
-from typing import Dict
 
 import redis
 
 _pool_lock = threading.Lock()
-_pools: Dict[str, redis.ConnectionPool] = {}
+_pools: dict[str, redis.ConnectionPool] = {}
 
 
 def get_redis_client(

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import cv2
 
@@ -24,7 +23,6 @@ from core.base_module import BaseModule
 from core.event_bus import EventBus, EventTopic
 from core.inference_stream import InferenceStream
 from core.path_manager import PathConfig
-
 from modules.identity.identity_monitor import IdentityMonitor
 from modules.identity.role_lock import ROLES
 from modules.identity.storage_identity import IdentityStorage
@@ -59,14 +57,14 @@ class IdentityModule(BaseModule):
         """
         super().__init__(event_bus, config, paths, inference_stream)
         self._identity_config: dict = {}
-        self._scene: Optional[SceneConfig] = None
-        self._detector: Optional[ObjectDetector] = None
-        self._tracker: Optional[MultiObjectTracker] = None
-        self._monitor: Optional[IdentityMonitor] = None
-        self._storage: Optional[IdentityStorage] = None
+        self._scene: SceneConfig | None = None
+        self._detector: ObjectDetector | None = None
+        self._tracker: MultiObjectTracker | None = None
+        self._monitor: IdentityMonitor | None = None
+        self._storage: IdentityStorage | None = None
 
-        self._identity_map: Dict[str, Optional[int]] = {role: None for role in ROLES}
-        self._events: List[dict] = []
+        self._identity_map: dict[str, int | None] = {role: None for role in ROLES}
+        self._events: list[dict] = []
         self._last_push_ts = -1e9
 
     @property
@@ -92,9 +90,7 @@ class IdentityModule(BaseModule):
                 nms_threshold=float(detection_config.get("nms_threshold", 0.35)),
                 img_size=int(detection_config.get("img_size", 640)),
             )
-            self._tracker = MultiObjectTracker(
-                workstations=self._scene.anchors or None
-            )
+            self._tracker = MultiObjectTracker(workstations=self._scene.anchors or None)
 
             self._monitor = IdentityMonitor(
                 self._scene,
@@ -127,15 +123,11 @@ class IdentityModule(BaseModule):
 
             raw_fps = capture.get(cv2.CAP_PROP_FPS)
             if not raw_fps or raw_fps <= 0:
-                raise RuntimeError(
-                    f"读取视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率"
-                )
+                raise RuntimeError(f"读取视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率")
             fps = float(raw_fps)
             if fps > MAX_REASONABLE_FPS:
                 fallback_fps = float(self.config.get("fps", 30.0))
-                logger.warning(
-                    f"视频帧率异常(CAP_PROP_FPS={fps}), 回退配置帧率 {fallback_fps}"
-                )
+                logger.warning(f"视频帧率异常(CAP_PROP_FPS={fps}), 回退配置帧率 {fallback_fps}")
                 fps = fallback_fps
             total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
             total_sec = total_frames / fps if fps > 0 else 0.0
@@ -143,9 +135,7 @@ class IdentityModule(BaseModule):
 
             frame_count = 0
             timestamp = 0.0
-            logger.info(
-                f"开始身份监控: {video_path} (FPS={fps}, 总帧数={total_frames})"
-            )
+            logger.info(f"开始身份监控: {video_path} (FPS={fps}, 总帧数={total_frames})")
 
             while True:
                 ok, frame = capture.read()
@@ -199,9 +189,7 @@ class IdentityModule(BaseModule):
             return
         self._storage.save_key_moments(run_id, self._monitor.events)
         self._storage.save_away_events(run_id, self._monitor.away_events)
-        self._storage.save_role_info(
-            run_id, self._monitor.snapshot, self._scene.room_id if self._scene else ""
-        )
+        self._storage.save_role_info(run_id, self._monitor.snapshot, self._scene.room_id if self._scene else "")
         logger.info(
             "身份监控结果已保存：%d 事件 / %d 离岗段",
             len(self._monitor.events),
@@ -212,29 +200,20 @@ class IdentityModule(BaseModule):
         """解析视频路径（相对路径按项目根，缺省取 config.videos.front）."""
         if not video_path:
             video_path = str(
-                self.paths.base_dir
-                / self.config.get("videos", {}).get("front", "data/videos/camFRONT.mpg")
+                self.paths.base_dir / self.config.get("videos", {}).get("front", "data/videos/camFRONT.mpg")
             )
         elif not Path(video_path).is_absolute() and not Path(video_path).exists():
             video_path = str(self.paths.base_dir / video_path)
         return video_path
 
-    def _on_role_change(
-        self, timestamp: float, locked: Dict[str, Optional[int]]
-    ) -> None:
+    def _on_role_change(self, timestamp: float, locked: dict[str, int | None]) -> None:
         """角色锁定结果变化：记录关键事件并广播."""
-        newly = {
-            role: tid
-            for role, tid in locked.items()
-            if tid is not None and self._identity_map.get(role) != tid
-        }
+        newly = {role: tid for role, tid in locked.items() if tid is not None and self._identity_map.get(role) != tid}
         self._identity_map = locked
         if not newly:
             return
 
-        roles_text = ",".join(
-            f"{role}:{tid}" for role, tid in locked.items() if tid is not None
-        )
+        roles_text = ",".join(f"{role}:{tid}" for role, tid in locked.items() if tid is not None)
         record = {
             "localSec": round(timestamp, 2),
             "key_moment": f"角色分配,{roles_text}",
@@ -294,9 +273,7 @@ class IdentityModule(BaseModule):
             "identity",
             {
                 "roles": dict(self._identity_map),
-                "on_station": {
-                    name: info.get("on_station") for name, info in snapshot.items()
-                },
+                "on_station": {name: info.get("on_station") for name, info in snapshot.items()},
                 "room_id": self._scene.room_id if self._scene else "",
                 "localSec": round(timestamp, 2),
             },

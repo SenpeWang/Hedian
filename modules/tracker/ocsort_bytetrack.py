@@ -21,7 +21,6 @@
 
 import warnings
 from collections import deque
-from typing import Dict, List, Optional
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -34,14 +33,13 @@ class OCSORTKalman:
 
     状态向量: [center_x, center_y, aspect_ratio, height, v_cx, v_cy, v_a, v_h].
     """
+
     _shared_R = None
     _shared_Q_pos = None
     _shared_Q_vel = None
 
     @classmethod
-    def set_parameters(
-        cls, R: float = 0.05, Q_pos: float = 0.01, Q_vel: float = 0.0001
-    ) -> None:
+    def set_parameters(cls, R: float = 0.05, Q_pos: float = 0.01, Q_vel: float = 0.0001) -> None:
         """设置卡尔曼滤波器的测量噪声与过程噪声超参数.
 
         Args:
@@ -66,21 +64,9 @@ class OCSORTKalman:
         for i in range(self.dim_z):
             self.H[i, i] = 1
 
-        R = (
-            OCSORTKalman._shared_R
-            if OCSORTKalman._shared_R is not None
-            else 0.05
-        )
-        Q_pos = (
-            OCSORTKalman._shared_Q_pos
-            if OCSORTKalman._shared_Q_pos is not None
-            else 0.01
-        )
-        Q_vel = (
-            OCSORTKalman._shared_Q_vel
-            if OCSORTKalman._shared_Q_vel is not None
-            else 0.0001
-        )
+        R = OCSORTKalman._shared_R if OCSORTKalman._shared_R is not None else 0.05
+        Q_pos = OCSORTKalman._shared_Q_pos if OCSORTKalman._shared_Q_pos is not None else 0.01
+        Q_vel = OCSORTKalman._shared_Q_vel if OCSORTKalman._shared_Q_vel is not None else 0.0001
 
         self.R = np.eye(self.dim_z) * R
         self.P = np.eye(self.dim_x) * 10.0
@@ -117,9 +103,7 @@ class OCSORTKalman:
         covariance = self.F @ covariance @ self.F.T + self.Q
         return mean, covariance
 
-    def update(
-        self, mean: np.ndarray, covariance: np.ndarray, measurement: np.ndarray
-    ) -> tuple:
+    def update(self, mean: np.ndarray, covariance: np.ndarray, measurement: np.ndarray) -> tuple:
         """使用最新测量值执行卡尔曼更新步骤.
 
         Args:
@@ -141,6 +125,7 @@ class OCSORTKalman:
 
 class TrackState:
     """轨迹状态枚举常量类."""
+
     NEW = 0
     TRACKED = 1
     LOST = 2
@@ -163,9 +148,7 @@ class Tracklet:
         self.state = TrackState.NEW
 
         self.kalman = OCSORTKalman()
-        self.mean, self.covariance = self.kalman.initiate(
-            self.tlwh_to_xyah(self._tlwh)
-        )
+        self.mean, self.covariance = self.kalman.initiate(self.tlwh_to_xyah(self._tlwh))
 
         self.track_id = 0
         self.frame_id = 0
@@ -245,13 +228,9 @@ class Tracklet:
 
     def predict(self) -> None:
         """执行卡尔曼滤波前向预测步骤，更新内部状态均值与协方差."""
-        self.mean, self.covariance = self.kalman.predict(
-            self.mean, self.covariance
-        )
+        self.mean, self.covariance = self.kalman.predict(self.mean, self.covariance)
 
-    def update(
-        self, tlwh: np.ndarray, score: float, frame_id: Optional[int] = None
-    ) -> None:
+    def update(self, tlwh: np.ndarray, score: float, frame_id: int | None = None) -> None:
         """使用新的检测框观测更新轨迹状态与卡尔曼滤波器.
 
         Args:
@@ -265,9 +244,7 @@ class Tracklet:
         if frame_id is not None:
             self.frame_id = frame_id
 
-        self.mean, self.covariance = self.kalman.update(
-            self.mean, self.covariance, self.tlwh_to_xyah(tlwh)
-        )
+        self.mean, self.covariance = self.kalman.update(self.mean, self.covariance, self.tlwh_to_xyah(tlwh))
         self.tracklet_len += 1
         self.state = TrackState.TRACKED
 
@@ -321,7 +298,7 @@ class Tracklet:
         tlwh: np.ndarray,
         score: float,
         lost_frames: int,
-        frame_id: Optional[int] = None,
+        frame_id: int | None = None,
     ) -> None:
         """执行 OC-SORT 观察恢复（Observation-Centric Recovery）.
 
@@ -333,9 +310,7 @@ class Tracklet:
         """
         if self.last_observation is not None:
             old_center = self.last_observation[1]
-            new_center = np.array(
-                [tlwh[0] + tlwh[2] / 2, tlwh[1] + tlwh[3] / 2]
-            )
+            new_center = np.array([tlwh[0] + tlwh[2] / 2, tlwh[1] + tlwh[3] / 2])
 
             if lost_frames > 0:
                 avg_velocity = (new_center - old_center) / lost_frames
@@ -395,10 +370,10 @@ class OCSORTByteTracker:
         self._center_distance_threshold = 0.6
         self._center_norm_threshold = 4.0
 
-        self.tracked_tracks: List[Tracklet] = []
-        self.lost_tracks: List[Tracklet] = []
-        self.removed_tracks: List[Tracklet] = []
-        self.tentative_tracks: List[Tracklet] = []
+        self.tracked_tracks: list[Tracklet] = []
+        self.lost_tracks: list[Tracklet] = []
+        self.removed_tracks: list[Tracklet] = []
+        self.tentative_tracks: list[Tracklet] = []
 
         self.frame_id = 0
         self.track_id = 0
@@ -432,9 +407,9 @@ class OCSORTByteTracker:
 
     def update(
         self,
-        high_detections: List[Dict],
-        low_detections: Optional[List[Dict]] = None,
-    ) -> List[Tracklet]:
+        high_detections: list[dict],
+        low_detections: list[dict] | None = None,
+    ) -> list[Tracklet]:
         """执行单帧多阶段匹配，返回本帧已确认的轨迹列表.
 
         Args:
@@ -464,18 +439,12 @@ class OCSORTByteTracker:
         for track in self.tentative_tracks:
             track.predict()
 
-        tracked_pool = [
-            t for t in self.tracked_tracks if t.state == TrackState.TRACKED
-        ]
-        tentative_pool = [
-            t for t in self.tentative_tracks if t.state == TrackState.TRACKED
-        ]
+        tracked_pool = [t for t in self.tracked_tracks if t.state == TrackState.TRACKED]
+        tentative_pool = [t for t in self.tentative_tracks if t.state == TrackState.TRACKED]
         all_tracked_pool = tracked_pool + tentative_pool
 
         if len(all_tracked_pool) > 0 and len(high_measurements) > 0:
-            tracked_cost_matrix = self._compute_oc_sort_distance(
-                all_tracked_pool, high_measurements
-            )
+            tracked_cost_matrix = self._compute_oc_sort_distance(all_tracked_pool, high_measurements)
 
             for track_idx, track in enumerate(all_tracked_pool):
                 if track.last_observation is None:
@@ -488,16 +457,12 @@ class OCSORTByteTracker:
                             det["tlwh"][1] + det["tlwh"][3] / 2,
                         ]
                     )
-                    observation_distance = np.linalg.norm(
-                        det_center - last_center
-                    )
+                    observation_distance = np.linalg.norm(det_center - last_center)
                     if observation_distance > self.max_recover_distance:
                         tracked_cost_matrix[track_idx, det_idx] = 1.0
 
-            matches_tracked, unmatched_tracked_idx, unmatched_high_det_idx = (
-                self._linear_assignment(
-                    tracked_cost_matrix, threshold=self.match_threshold
-                )
+            matches_tracked, unmatched_tracked_idx, unmatched_high_det_idx = self._linear_assignment(
+                tracked_cost_matrix, threshold=self.match_threshold
             )
         else:
             matches_tracked = []
@@ -525,36 +490,22 @@ class OCSORTByteTracker:
 
         activated_tracks.extend(confirmed_activated)
 
-        unmatched_tracked = [
-            all_tracked_pool[track_idx] for track_idx in unmatched_tracked_idx
-        ]
+        unmatched_tracked = [all_tracked_pool[track_idx] for track_idx in unmatched_tracked_idx]
         unmatched_confirmed = [t for t in unmatched_tracked if t.is_activated]
-        unmatched_tentative = [
-            t for t in unmatched_tracked if not t.is_activated
-        ]
-        unmatched_high_measurements = [
-            high_measurements[det_idx] for det_idx in unmatched_high_det_idx
-        ]
+        unmatched_tentative = [t for t in unmatched_tracked if not t.is_activated]
+        unmatched_high_measurements = [high_measurements[det_idx] for det_idx in unmatched_high_det_idx]
 
         unmatched_lost_tracks = []
         if len(self.lost_tracks) > 0 and len(unmatched_high_measurements) > 0:
-            lost_cost_matrix = self._compute_center_distance(
-                self.lost_tracks, unmatched_high_measurements
-            )
-            matches_lost, unmatched_lost_idx, unmatched_high_det_idx = (
-                self._linear_assignment(
-                    lost_cost_matrix, threshold=self._center_distance_threshold
-                )
+            lost_cost_matrix = self._compute_center_distance(self.lost_tracks, unmatched_high_measurements)
+            matches_lost, unmatched_lost_idx, unmatched_high_det_idx = self._linear_assignment(
+                lost_cost_matrix, threshold=self._center_distance_threshold
             )
 
             for lost_idx, det_idx in matches_lost:
                 track = self.lost_tracks[lost_idx]
                 det = unmatched_high_measurements[det_idx]
-                lost_frames = (
-                    self.frame_id - track.last_observation[0]
-                    if track.last_observation
-                    else 0
-                )
+                lost_frames = self.frame_id - track.last_observation[0] if track.last_observation else 0
                 if lost_frames > 5:
                     track.oc_sort_recover(
                         det["tlwh"],
@@ -563,18 +514,11 @@ class OCSORTByteTracker:
                         frame_id=self.frame_id,
                     )
                 else:
-                    track.update(
-                        det["tlwh"], det["score"], frame_id=self.frame_id
-                    )
+                    track.update(det["tlwh"], det["score"], frame_id=self.frame_id)
                 refound_tracks.append(track)
 
-            remaining_high_measurements = [
-                unmatched_high_measurements[det_idx]
-                for det_idx in unmatched_high_det_idx
-            ]
-            unmatched_lost_tracks = [
-                self.lost_tracks[lost_idx] for lost_idx in unmatched_lost_idx
-            ]
+            remaining_high_measurements = [unmatched_high_measurements[det_idx] for det_idx in unmatched_high_det_idx]
+            unmatched_lost_tracks = [self.lost_tracks[lost_idx] for lost_idx in unmatched_lost_idx]
         else:
             remaining_high_measurements = unmatched_high_measurements
             unmatched_lost_tracks = list(self.lost_tracks)
@@ -588,24 +532,16 @@ class OCSORTByteTracker:
 
         remaining_low_measurements = low_measurements
         if len(unmatched_lost_tracks) > 0 and len(low_measurements) > 0:
-            lost_low_cost_matrix = self._compute_center_distance(
-                unmatched_lost_tracks, low_measurements
-            )
-            matches_lost_low, unmatched_lost_idx, unmatched_low_det_idx = (
-                self._linear_assignment(
-                    lost_low_cost_matrix,
-                    threshold=self._center_distance_threshold,
-                )
+            lost_low_cost_matrix = self._compute_center_distance(unmatched_lost_tracks, low_measurements)
+            matches_lost_low, unmatched_lost_idx, unmatched_low_det_idx = self._linear_assignment(
+                lost_low_cost_matrix,
+                threshold=self._center_distance_threshold,
             )
 
             for lost_idx, det_idx in matches_lost_low:
                 track = unmatched_lost_tracks[lost_idx]
                 det = low_measurements[det_idx]
-                lost_frames = (
-                    self.frame_id - track.last_observation[0]
-                    if track.last_observation
-                    else 0
-                )
+                lost_frames = self.frame_id - track.last_observation[0] if track.last_observation else 0
                 if lost_frames > 5:
                     track.oc_sort_recover(
                         det["tlwh"],
@@ -614,22 +550,13 @@ class OCSORTByteTracker:
                         frame_id=self.frame_id,
                     )
                 else:
-                    track.update(
-                        det["tlwh"], det["score"], frame_id=self.frame_id
-                    )
+                    track.update(det["tlwh"], det["score"], frame_id=self.frame_id)
                 refound_tracks.append(track)
 
-            remaining_low_measurements = [
-                low_measurements[det_idx] for det_idx in unmatched_low_det_idx
-            ]
+            remaining_low_measurements = [low_measurements[det_idx] for det_idx in unmatched_low_det_idx]
 
-        if (
-            len(unmatched_confirmed) > 0
-            and len(remaining_low_measurements) > 0
-        ):
-            confirmed_low_cost_matrix = self._compute_iou_distance(
-                unmatched_confirmed, remaining_low_measurements
-            )
+        if len(unmatched_confirmed) > 0 and len(remaining_low_measurements) > 0:
+            confirmed_low_cost_matrix = self._compute_iou_distance(unmatched_confirmed, remaining_low_measurements)
 
             for track_idx, track in enumerate(unmatched_confirmed):
                 if track.last_observation is None:
@@ -647,21 +574,14 @@ class OCSORTByteTracker:
                             det["tlwh"][1] + det["tlwh"][3] / 2,
                         ]
                     )
-                    observation_distance = np.linalg.norm(
-                        det_center - last_center
-                    )
+                    observation_distance = np.linalg.norm(det_center - last_center)
                     predicted = self._get_predicted_center(track)
                     predicted_distance = np.linalg.norm(det_center - predicted)
-                    if (
-                        observation_distance > max_allowed_distance
-                        and predicted_distance > max_allowed_distance
-                    ):
+                    if observation_distance > max_allowed_distance and predicted_distance > max_allowed_distance:
                         confirmed_low_cost_matrix[track_idx, det_idx] = 1.0
 
-            matches_low, unmatched_tracked_idx, unmatched_low_det_idx = (
-                self._linear_assignment(
-                    confirmed_low_cost_matrix, threshold=0.5
-                )
+            matches_low, unmatched_tracked_idx, unmatched_low_det_idx = self._linear_assignment(
+                confirmed_low_cost_matrix, threshold=0.5
             )
 
             for track_idx, det_idx in matches_low:
@@ -670,14 +590,8 @@ class OCSORTByteTracker:
                 track.update(det["tlwh"], det["score"], frame_id=self.frame_id)
                 activated_tracks.append(track)
 
-        still_lost_tracks = [
-            t
-            for t in self.lost_tracks
-            if t.state == TrackState.LOST and t not in refound_tracks
-        ]
-        still_lost_tracks.extend(
-            [t for t in newly_lost_tracks if t.state == TrackState.LOST]
-        )
+        still_lost_tracks = [t for t in self.lost_tracks if t.state == TrackState.LOST and t not in refound_tracks]
+        still_lost_tracks.extend([t for t in newly_lost_tracks if t.state == TrackState.LOST])
 
         for det in remaining_high_measurements:
             if det["score"] < self.track_threshold:
@@ -690,16 +604,10 @@ class OCSORTByteTracker:
                 ]
             )
 
-            recovered = self._try_recover_lost(
-                det, det_center, still_lost_tracks
-            )
+            recovered = self._try_recover_lost(det, det_center, still_lost_tracks)
             if recovered is not None:
                 refound_tracks.append(recovered)
-                still_lost_tracks = [
-                    t
-                    for t in still_lost_tracks
-                    if t.track_id != recovered.track_id
-                ]
+                still_lost_tracks = [t for t in still_lost_tracks if t.track_id != recovered.track_id]
                 continue
 
             too_close = self._check_spatial_filter(det_center)
@@ -749,11 +657,7 @@ class OCSORTByteTracker:
         tracked_ids = set()
         unique_tracked = []
         for t in self.tracked_tracks:
-            if (
-                t.state == TrackState.TRACKED
-                and t.is_activated
-                and t.track_id not in tracked_ids
-            ):
+            if t.state == TrackState.TRACKED and t.is_activated and t.track_id not in tracked_ids:
                 tracked_ids.add(t.track_id)
                 unique_tracked.append(t)
         self.tracked_tracks = unique_tracked
@@ -768,25 +672,19 @@ class OCSORTByteTracker:
                 self.tracked_tracks.append(t)
                 tracked_ids.add(t.track_id)
 
-        self.lost_tracks = [
-            t for t in self.lost_tracks if t.state == TrackState.LOST
-        ]
+        self.lost_tracks = [t for t in self.lost_tracks if t.state == TrackState.LOST]
         self.lost_tracks.extend(newly_lost_tracks)
 
         self.removed_tracks.extend(newly_removed_tracks)
 
-        return [
-            t
-            for t in self.tracked_tracks
-            if t.state == TrackState.TRACKED and t.is_activated
-        ]
+        return [t for t in self.tracked_tracks if t.state == TrackState.TRACKED and t.is_activated]
 
     def _try_recover_lost(
         self,
         det: dict,
         det_center: np.ndarray,
         candidate_tracks: list,
-    ) -> Optional[Tracklet]:
+    ) -> Tracklet | None:
         """尝试将未匹配的检测框与已丢失的轨迹进行恢复匹配.
 
         Args:
@@ -822,10 +720,7 @@ class OCSORTByteTracker:
             observation_distance = np.linalg.norm(det_center - last_center)
             predicted_distance = np.linalg.norm(det_center - predicted_center)
 
-            if (
-                observation_distance > max_allowed_distance
-                and predicted_distance > max_allowed_distance
-            ):
+            if observation_distance > max_allowed_distance and predicted_distance > max_allowed_distance:
                 continue
 
             center_distance = min(observation_distance, predicted_distance)
@@ -837,12 +732,8 @@ class OCSORTByteTracker:
 
             normalized_distance = center_distance / reference_size
 
-            adaptive_threshold = self._center_norm_threshold * (
-                1.0 + 0.01 * min(elapsed, 50)
-            )
-            adaptive_threshold = min(
-                adaptive_threshold, self._center_norm_threshold * 2.0
-            )
+            adaptive_threshold = self._center_norm_threshold * (1.0 + 0.01 * min(elapsed, 50))
+            adaptive_threshold = min(adaptive_threshold, self._center_norm_threshold * 2.0)
 
             if normalized_distance < adaptive_threshold:
                 cost = normalized_distance / adaptive_threshold
@@ -851,11 +742,7 @@ class OCSORTByteTracker:
                     best_track = track
 
         if best_track is not None and best_cost < 0.99:
-            lost_frames = (
-                self.frame_id - best_track.last_observation[0]
-                if best_track.last_observation
-                else 0
-            )
+            lost_frames = self.frame_id - best_track.last_observation[0] if best_track.last_observation else 0
             if lost_frames > 5:
                 best_track.oc_sort_recover(
                     det["tlwh"],
@@ -864,9 +751,7 @@ class OCSORTByteTracker:
                     frame_id=self.frame_id,
                 )
             else:
-                best_track.update(
-                    det["tlwh"], det["score"], frame_id=self.frame_id
-                )
+                best_track.update(det["tlwh"], det["score"], frame_id=self.frame_id)
             return best_track
 
         return None
@@ -880,33 +765,25 @@ class OCSORTByteTracker:
         Returns:
             检测框与已有轨迹过近、需被过滤时返回 True.
         """
-        all_active = (
-            self.tracked_tracks + self.lost_tracks + self.tentative_tracks
-        )
+        all_active = self.tracked_tracks + self.lost_tracks + self.tentative_tracks
         for track in all_active:
             if track.state in [TrackState.TRACKED, TrackState.LOST]:
                 if track.last_observation is not None:
                     reference_center = track.last_observation[1]
                     predicted = self._get_predicted_center(track)
 
-                    observation_distance = np.linalg.norm(
-                        det_center - reference_center
-                    )
+                    observation_distance = np.linalg.norm(det_center - reference_center)
                     predicted_distance = np.linalg.norm(det_center - predicted)
 
-                    min_distance = min(
-                        observation_distance, predicted_distance
-                    )
+                    min_distance = min(observation_distance, predicted_distance)
                 else:
-                    min_distance = np.linalg.norm(
-                        det_center - track.get_center()
-                    )
+                    min_distance = np.linalg.norm(det_center - track.get_center())
 
                 if min_distance < self.min_center_distance:
                     return True
         return False
 
-    def _convert_detections(self, detections: List[Dict]) -> List[Dict]:
+    def _convert_detections(self, detections: list[dict]) -> list[dict]:
         """将输入检测字典列表转换为内部标准 [tlwh, score] 格式.
 
         Args:
@@ -933,9 +810,7 @@ class OCSORTByteTracker:
             )
         return converted
 
-    def _compute_oc_sort_distance(
-        self, tracks: list, detections: list
-    ) -> np.ndarray:
+    def _compute_oc_sort_distance(self, tracks: list, detections: list) -> np.ndarray:
         """计算轨迹与检测框之间的 OC-SORT 综合距离代价矩阵.
 
         Args:
@@ -948,19 +823,14 @@ class OCSORTByteTracker:
         if len(tracks) == 0 or len(detections) == 0:
             return np.zeros((len(tracks), len(detections)), dtype=np.float32)
 
-        cost_matrix = np.zeros(
-            (len(tracks), len(detections)), dtype=np.float32
-        )
+        cost_matrix = np.zeros((len(tracks), len(detections)), dtype=np.float32)
 
         for track_idx, track in enumerate(tracks):
             for det_idx, det in enumerate(detections):
                 iou = self._iou(track.tlbr, det["tlwh"])
 
                 direction_bonus = 0.0
-                if (
-                    len(track.position_history) >= 2
-                    and track.state == TrackState.TRACKED
-                ):
+                if len(track.position_history) >= 2 and track.state == TrackState.TRACKED:
                     direction = track.get_velocity()
                     det_center = np.array(
                         [
@@ -971,24 +841,16 @@ class OCSORTByteTracker:
                     track_center = track.get_center()
                     predicted_center = track_center + direction
 
-                    predicted_error = np.linalg.norm(
-                        det_center - predicted_center
-                    )
-                    box_diagonal = np.sqrt(
-                        det["tlwh"][2] ** 2 + det["tlwh"][3] ** 2
-                    )
+                    predicted_error = np.linalg.norm(det_center - predicted_center)
+                    box_diagonal = np.sqrt(det["tlwh"][2] ** 2 + det["tlwh"][3] ** 2)
                     if box_diagonal > 0:
-                        direction_bonus = 0.2 * (
-                            1.0 - min(predicted_error / box_diagonal, 1.0)
-                        )
+                        direction_bonus = 0.2 * (1.0 - min(predicted_error / box_diagonal, 1.0))
 
                 cost_matrix[track_idx, det_idx] = 1.0 - iou - direction_bonus
 
         return cost_matrix
 
-    def _compute_center_distance(
-        self, tracks: list, detections: list
-    ) -> np.ndarray:
+    def _compute_center_distance(self, tracks: list, detections: list) -> np.ndarray:
         """计算轨迹与检测框之间的欧氏中心距离代价矩阵.
 
         Args:
@@ -1029,14 +891,9 @@ class OCSORTByteTracker:
                 det_area = det["tlwh"][2] * det["tlwh"][3]
 
                 observation_distance = np.linalg.norm(det_center - last_center)
-                predicted_distance = np.linalg.norm(
-                    det_center - predicted_center
-                )
+                predicted_distance = np.linalg.norm(det_center - predicted_center)
 
-                if (
-                    observation_distance > max_allowed_distance
-                    and predicted_distance > max_allowed_distance
-                ):
+                if observation_distance > max_allowed_distance and predicted_distance > max_allowed_distance:
                     continue
 
                 center_distance = min(observation_distance, predicted_distance)
@@ -1047,23 +904,15 @@ class OCSORTByteTracker:
 
                 normalized_distance = center_distance / reference_size
 
-                adaptive_threshold = self._center_norm_threshold * (
-                    1.0 + 0.01 * min(elapsed, 50)
-                )
-                adaptive_threshold = min(
-                    adaptive_threshold, self._center_norm_threshold * 2.0
-                )
+                adaptive_threshold = self._center_norm_threshold * (1.0 + 0.01 * min(elapsed, 50))
+                adaptive_threshold = min(adaptive_threshold, self._center_norm_threshold * 2.0)
 
                 if normalized_distance < adaptive_threshold:
-                    cost_matrix[track_idx, det_idx] = (
-                        normalized_distance / adaptive_threshold
-                    )
+                    cost_matrix[track_idx, det_idx] = normalized_distance / adaptive_threshold
 
         return cost_matrix
 
-    def _compute_iou_distance(
-        self, tracks: list, detections: list
-    ) -> np.ndarray:
+    def _compute_iou_distance(self, tracks: list, detections: list) -> np.ndarray:
         """计算轨迹与检测框之间的纯 IoU 距离代价矩阵 (1 - IoU).
 
         Args:
@@ -1076,9 +925,7 @@ class OCSORTByteTracker:
         if len(tracks) == 0 or len(detections) == 0:
             return np.zeros((len(tracks), len(detections)), dtype=np.float32)
 
-        cost_matrix = np.zeros(
-            (len(tracks), len(detections)), dtype=np.float32
-        )
+        cost_matrix = np.zeros((len(tracks), len(detections)), dtype=np.float32)
 
         for track_idx, track in enumerate(tracks):
             for det_idx, det in enumerate(detections):
@@ -1099,9 +946,7 @@ class OCSORTByteTracker:
             交并比数值 (0.0 ~ 1.0).
         """
         if box2.shape[0] == 4:
-            box2 = np.array(
-                [box2[0], box2[1], box2[0] + box2[2], box2[1] + box2[3]]
-            )
+            box2 = np.array([box2[0], box2[1], box2[0] + box2[2], box2[1] + box2[3]])
 
         x1 = max(box1[0], box2[0])
         y1 = max(box1[1], box2[1])
@@ -1132,16 +977,8 @@ class OCSORTByteTracker:
             elif cost_matrix.ndim == 1:
                 return [], list(range(cost_matrix.shape[0])), []
             else:
-                unmatched_rows = (
-                    list(range(cost_matrix.shape[0]))
-                    if cost_matrix.shape[0] > 0
-                    else []
-                )
-                unmatched_cols = (
-                    list(range(cost_matrix.shape[1]))
-                    if cost_matrix.shape[1] > 0
-                    else []
-                )
+                unmatched_rows = list(range(cost_matrix.shape[0])) if cost_matrix.shape[0] > 0 else []
+                unmatched_cols = list(range(cost_matrix.shape[1])) if cost_matrix.shape[1] > 0 else []
                 return [], unmatched_rows, unmatched_cols
 
         matches = []
@@ -1151,7 +988,7 @@ class OCSORTByteTracker:
         if cost_matrix.shape[0] > 0 and cost_matrix.shape[1] > 0:
             row_indices, col_indices = linear_sum_assignment(cost_matrix)
 
-            for row, col in zip(row_indices, col_indices):
+            for row, col in zip(row_indices, col_indices, strict=False):
                 if cost_matrix[row, col] <= threshold:
                     matches.append((row, col))
                     if row in unmatched_rows:

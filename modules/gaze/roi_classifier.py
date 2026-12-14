@@ -6,7 +6,6 @@
 import json
 import logging
 import math
-from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -38,15 +37,13 @@ class ROIClassifier:
         self._in_out_score_threshold = in_out_threshold
         self._heatmap_threshold = heatmap_threshold
 
-        self._gaze_rois, self._head_zones = self._load_roi_polygons(
-            roi_json_path
-        )
+        self._gaze_rois, self._head_zones = self._load_roi_polygons(roi_json_path)
 
         logger.info(f"加载 ROI 配置: {len(self._gaze_rois)} 个 ROI 区域")
 
     def _load_roi_polygons(
         self, roi_json_path: str
-    ) -> Tuple[List[Tuple[str, np.ndarray]], List[Tuple[str, np.ndarray]]]:
+    ) -> tuple[list[tuple[str, np.ndarray]], list[tuple[str, np.ndarray]]]:
         """加载 ROI 多边形（支持 LabelMe 格式）.
 
         Args:
@@ -62,9 +59,7 @@ class ROIClassifier:
             gaze_rois = []
             head_zones = []
 
-            shapes = (
-                data.get("shapes", data) if isinstance(data, dict) else data
-            )
+            shapes = data.get("shapes", data) if isinstance(data, dict) else data
 
             for item in shapes:
                 if not isinstance(item, dict):
@@ -81,13 +76,8 @@ class ROIClassifier:
                 if shape_type == "circle":
                     center_x, center_y = points[0]
                     edge_x, edge_y = points[1]
-                    radius = math.sqrt(
-                        (edge_x - center_x) ** 2 + (edge_y - center_y) ** 2
-                    )
-                    angles = [
-                        angle_index * 2 * math.pi / 64
-                        for angle_index in range(64)
-                    ]
+                    radius = math.sqrt((edge_x - center_x) ** 2 + (edge_y - center_y) ** 2)
+                    angles = [angle_index * 2 * math.pi / 64 for angle_index in range(64)]
                     points = [
                         [
                             center_x + radius * math.cos(angle),
@@ -109,7 +99,7 @@ class ROIClassifier:
             logger.error(f"加载 ROI 配置失败: {error}", exc_info=True)
             return [], []
 
-    def filter_heads_by_zone(self, heads: List[HeadBox]) -> List[HeadBox]:
+    def filter_heads_by_zone(self, heads: list[HeadBox]) -> list[HeadBox]:
         """只保留在 head_zone 内的头部.
 
         Args:
@@ -124,12 +114,7 @@ class ROIClassifier:
         filtered = []
         for head in heads:
             for _, contour in self._head_zones:
-                if (
-                    cv2.pointPolygonTest(
-                        contour, (float(head.cx), float(head.cy)), False
-                    )
-                    >= 0
-                ):
+                if cv2.pointPolygonTest(contour, (float(head.cx), float(head.cy)), False) >= 0:
                     filtered.append(head)
                     break
 
@@ -140,7 +125,7 @@ class ROIClassifier:
         heatmap_2d: np.ndarray,
         image_width: int,
         image_height: int,
-    ) -> Optional[Tuple[int, int]]:
+    ) -> tuple[int, int] | None:
         """从热力图提取注视点（加权质心）.
 
         Args:
@@ -162,24 +147,16 @@ class ROIClassifier:
 
         weights = heatmap_2d[mask]
         rows, cols = np.where(mask)
-        gaze_x = int(
-            np.average(cols, weights=weights)
-            / heatmap_2d.shape[1]
-            * image_width
-        )
-        gaze_y = int(
-            np.average(rows, weights=weights)
-            / heatmap_2d.shape[0]
-            * image_height
-        )
+        gaze_x = int(np.average(cols, weights=weights) / heatmap_2d.shape[1] * image_width)
+        gaze_y = int(np.average(rows, weights=weights) / heatmap_2d.shape[0] * image_height)
 
         return gaze_x, gaze_y
 
     def classify_gaze(
         self,
         in_out_score: float,
-        gaze_point: Tuple[int, int],
-    ) -> Tuple[str, str]:
+        gaze_point: tuple[int, int],
+    ) -> tuple[str, str]:
         """分类注视状态.
 
         Args:
@@ -195,9 +172,7 @@ class ROIClassifier:
         gaze_x, gaze_y = gaze_point
 
         for label, contour in self._gaze_rois:
-            distance = cv2.pointPolygonTest(
-                contour, (float(gaze_x), float(gaze_y)), False
-            )
+            distance = cv2.pointPolygonTest(contour, (float(gaze_x), float(gaze_y)), False)
             if distance >= 0:
                 return "IN_ROI", label
 

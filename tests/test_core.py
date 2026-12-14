@@ -106,7 +106,7 @@ class TestStorageLayer(unittest.TestCase):
             target = os.path.join(tmp, "sample.json")
             write_json_atomic(target, {"msg": "核电监护"})
             self.assertFalse(os.path.exists(f"{target}.tmp"))
-            with open(target, "r", encoding="utf-8") as file_obj:
+            with open(target, encoding="utf-8") as file_obj:
                 self.assertEqual(json.load(file_obj), {"msg": "核电监护"})
 
             paths = PathConfig.from_config({"paths": {"result_root": tmp}}, base_dir=tmp)
@@ -128,13 +128,9 @@ class TestStorageLayer(unittest.TestCase):
 
             gaze = GazeStorage(paths)
             gaze.save_key_moments("r1", [])
-            self.assertFalse(
-                paths.get_result_path("r1", "gaze", "gaze_key_moments.json").exists()
-            )
+            self.assertFalse(paths.get_result_path("r1", "gaze", "gaze_key_moments.json").exists())
             gaze.save_key_moments("r1", [{"localSec": 1.0, "key_moment": "ALERT"}])
-            self.assertTrue(
-                paths.get_result_path("r1", "gaze", "gaze_key_moments.json").is_file()
-            )
+            self.assertTrue(paths.get_result_path("r1", "gaze", "gaze_key_moments.json").is_file())
 
             voice = VoiceStorage(paths)
             voice.save_results(
@@ -144,12 +140,8 @@ class TestStorageLayer(unittest.TestCase):
                     {"localSec": 3.0, "text": "好的"},
                 ],
             )
-            km = json.loads(
-                paths.get_result_path("r1", "voice", "voice_key_moments.json").read_text("utf-8")
-            )
-            ft = json.loads(
-                paths.get_result_path("r1", "voice", "voice_full_text.json").read_text("utf-8")
-            )
+            km = json.loads(paths.get_result_path("r1", "voice", "voice_key_moments.json").read_text("utf-8"))
+            ft = json.loads(paths.get_result_path("r1", "voice", "voice_full_text.json").read_text("utf-8"))
             self.assertEqual(len(km), 1)
             self.assertEqual(km[0]["source"], "voice")
             self.assertEqual(ft["full_text"], "请求监护 好的")
@@ -165,11 +157,7 @@ class TestStorageLayer(unittest.TestCase):
             behavior.add_event("r1", ev1)
             behavior.add_event("r1", ev2)
             behavior.merge_events("r1", [ev1, ev2, {"localSec": 8.0, "key_moment": "指向文件"}])
-            merged = json.loads(
-                paths.get_result_path("r1", "behavior", "behavior_key_moments.json").read_text(
-                    "utf-8"
-                )
-            )
+            merged = json.loads(paths.get_result_path("r1", "behavior", "behavior_key_moments.json").read_text("utf-8"))
             self.assertEqual([item["localSec"] for item in merged], [2.0, 5.0, 8.0])
 
 
@@ -192,9 +180,7 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
         with patch.object(core.redis_conn, "get_redis_client", return_value=fake_redis):
             stream = InferenceStream(fps=30.0)
             stream.update_module_time("tracking", 12.5)
-            self.assertEqual(
-                fake_redis.hashes["inference:progress"]["tracker.tracking"], "12.5"
-            )
+            self.assertEqual(fake_redis.hashes["inference:progress"]["tracker.tracking"], "12.5")
             stream.update_module_snapshot("tracker", {"count": 2})
             stream.push_display("progress", {"localSec": 12.5, "data": {"pct": 50.0}})
             stream.push_display("tracking", {"data": "missing_sec"})
@@ -202,12 +188,8 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
             stream.push_display("tracking", {"localSec": 12.5, "boxes": []})
             self.assertEqual(fake_redis.xlen("inference:results:all"), 2)
             stream.mark_owned_done({"tracking", "video_front"}, default_sec=0.0)
-            self.assertEqual(
-                fake_redis.hashes["inference:source_done"]["tracker.tracking"], "12.5"
-            )
-            self.assertEqual(
-                fake_redis.hashes["inference:source_done"]["tracker.video_front"], "0.0"
-            )
+            self.assertEqual(fake_redis.hashes["inference:source_done"]["tracker.tracking"], "12.5")
+            self.assertEqual(fake_redis.hashes["inference:source_done"]["tracker.video_front"], "0.0")
 
     def test_read_box_standard_extended_and_eof(self) -> None:
         """_read_box 支持标准盒、64 位扩展长度、EOF 盒及截断头容错."""
@@ -232,7 +214,7 @@ class TestInferenceStreamAndVisEncoder(unittest.TestCase):
         self.assertIs(core.ConfigManager, ConfigManager)
         self.assertIn("VoiceModule", modules.__all__)
         with self.assertRaises(AttributeError):
-            getattr(core, "NoSuchSymbolXYZ")
+            _ = core.NoSuchSymbolXYZ
 
 
 class TestInferenceSyncLogic(unittest.TestCase):

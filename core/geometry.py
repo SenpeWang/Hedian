@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Sequence, Tuple
+from collections.abc import Sequence
 
-Point = Tuple[float, float]
+Point = tuple[float, float]
 Polygon = Sequence[Point]
 
 

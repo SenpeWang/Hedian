@@ -12,7 +12,7 @@ import os
 import re
 import subprocess
 import unicodedata
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger("module.voice.transcriber")
 
@@ -101,7 +101,7 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
 def normalize_qwen_results(
     results: Any,
     total_sec: float = 0.0,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """把 Qwen3-ASR 返回结果统一归一化为段级字典列表.
 
     兼容列表/单对象两种返回形态，并按 time_stamps/timestamps/words 三个
@@ -130,22 +130,11 @@ def normalize_qwen_results(
         )
         words = []
         for stamp in raw_timestamps:
-            word_text = str(
-                _read_attr_or_key(stamp, "text", "word", "token", default="")
-                or ""
-            ).strip()
+            word_text = str(_read_attr_or_key(stamp, "text", "word", "token", default="") or "").strip()
             if not word_text:
                 continue
-            start = _safe_float(
-                _read_attr_or_key(
-                    stamp, "start_time", "start", "begin_time", default=0.0
-                )
-            )
-            end = _safe_float(
-                _read_attr_or_key(
-                    stamp, "end_time", "end", "finish_time", default=start
-                )
-            )
+            start = _safe_float(_read_attr_or_key(stamp, "start_time", "start", "begin_time", default=0.0))
+            end = _safe_float(_read_attr_or_key(stamp, "end_time", "end", "finish_time", default=start))
             words.append(
                 {
                     "start": float(start),
@@ -185,11 +174,11 @@ class SpeechTranscriber:
 
     def __init__(
         self,
-        model_path: Optional[str] = None,
-        aligner_path: Optional[str] = None,
+        model_path: str | None = None,
+        aligner_path: str | None = None,
         sample_rate: int = 16000,
         device: str = "cuda",
-        torch_dtype: Optional[str] = None,
+        torch_dtype: str | None = None,
         vad_noise_db: float = -35.0,
         vad_min_silence_sec: float = 0.8,
         vad_speech_pad_sec: float = 0.2,
@@ -239,9 +228,7 @@ class SpeechTranscriber:
             torch_dtype = (
                 getattr(torch, self.torch_dtype)
                 if self.torch_dtype
-                else (
-                    torch.bfloat16 if self.device == "cuda" else torch.float32
-                )
+                else (torch.bfloat16 if self.device == "cuda" else torch.float32)
             )
 
             kwargs = {
@@ -260,18 +247,12 @@ class SpeechTranscriber:
                     "dtype": torch_dtype,
                     "device_map": device_map,
                 }
-                logger.info(
-                    f"开启 Word-level Aligner 对齐器: {self.aligner_path}"
-                )
+                logger.info(f"开启 Word-level Aligner 对齐器: {self.aligner_path}")
             else:
-                logger.warning(
-                    "未检测到或未配置对齐器 Aligner 路径，将仅使用 ASR 段级时间戳"
-                )
+                logger.warning("未检测到或未配置对齐器 Aligner 路径，将仅使用 ASR 段级时间戳")
 
             logger.info(f"正在从本地加载 Qwen3-ASR 模型: {self.model_path}")
-            self._model = Qwen3ASRModel.from_pretrained(
-                self.model_path, **kwargs
-            )
+            self._model = Qwen3ASRModel.from_pretrained(self.model_path, **kwargs)
             logger.info("Qwen3-ASR 模型加载完成")
         except Exception as e:
             logger.error(f"模型加载失败: {e}", exc_info=True)
@@ -280,14 +261,14 @@ class SpeechTranscriber:
     def transcribe_stream(
         self,
         source: str,
-        progress_callback: Optional[Any] = None,
-        on_segment: Optional[Any] = None,
+        progress_callback: Any | None = None,
+        on_segment: Any | None = None,
         segmenter_name: str = "silence_vad",
-        segmenter_config: Optional[Dict[str, Any]] = None,
+        segmenter_config: dict[str, Any] | None = None,
         total_sec: float = 0.0,
         boundary_overlap_sec: float = 0.4,
         block_sec: float = 0.2,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """流式转录音频源：边读边切边解码，段一闭合即回调解码结果.
 
         处理方式：
@@ -332,9 +313,7 @@ class SpeechTranscriber:
             try:
                 total_sec = self._probe_duration(source)
             except Exception as probe_error:
-                logger.warning(
-                    "总时长探测失败，进度百分比将不可用: %s", probe_error
-                )
+                logger.warning("总时长探测失败，进度百分比将不可用: %s", probe_error)
                 total_sec = 0.0
 
         overlap = max(0.0, float(boundary_overlap_sec))
@@ -350,10 +329,8 @@ class SpeechTranscriber:
         except ImportError:
             converter = None
 
-        has_aligner = bool(
-            self.aligner_path and os.path.exists(self.aligner_path)
-        )
-        all_words: List[Dict[str, Any]] = []
+        has_aligner = bool(self.aligner_path and os.path.exists(self.aligner_path))
+        all_words: list[dict[str, Any]] = []
         segment_count = 0
         last_progress_sec = 0.0
 
@@ -375,9 +352,7 @@ class SpeechTranscriber:
                     language="Chinese",
                     return_time_stamps=has_aligner,
                 )
-                normalized = normalize_qwen_results(
-                    results, total_sec=seg_duration
-                )
+                normalized = normalize_qwen_results(results, total_sec=seg_duration)
             except Exception as decode_error:
                 logger.warning(
                     "流式段解码失败 (%.1f-%.1fs): %s",
@@ -387,7 +362,7 @@ class SpeechTranscriber:
                 )
                 return
 
-            segment_words: List[Dict[str, Any]] = []
+            segment_words: list[dict[str, Any]] = []
             for item in normalized:
                 text = item.get("text", "").strip()
                 if converter is not None:
@@ -399,30 +374,22 @@ class SpeechTranscriber:
                         segment_words.append(
                             {
                                 "start": round(
-                                    take_start
-                                    + float(word_item.get("start", 0.0)),
+                                    take_start + float(word_item.get("start", 0.0)),
                                     3,
                                 ),
                                 "end": round(
-                                    take_start
-                                    + float(word_item.get("end", 0.0)),
+                                    take_start + float(word_item.get("end", 0.0)),
                                     3,
                                 ),
-                                "word": word_item.get("word")
-                                or word_item.get("text")
-                                or "",
+                                "word": word_item.get("word") or word_item.get("text") or "",
                             }
                         )
                 else:
                     segment_words.append(
                         {
                             "word": text,
-                            "start": round(
-                                take_start + float(item.get("start", 0.0)), 3
-                            ),
-                            "end": round(
-                                take_start + float(item.get("end", 0.0)), 3
-                            ),
+                            "start": round(take_start + float(item.get("start", 0.0)), 3),
+                            "end": round(take_start + float(item.get("end", 0.0)), 3),
                         }
                     )
 
@@ -438,23 +405,16 @@ class SpeechTranscriber:
                 len(segment_words),
             )
             if on_segment:
-                on_segment(
-                    segment_words, segment.start, segment.end, total_sec
-                )
+                on_segment(segment_words, segment.start, segment.end, total_sec)
 
         try:
-            with PcmStream(
-                source, sample_rate=self.sample_rate, block_sec=block_sec
-            ) as stream:
+            with PcmStream(source, sample_rate=self.sample_rate, block_sec=block_sec) as stream:
                 cursor_sec = 0.0
                 for pcm in stream:
                     block_start = cursor_sec
                     ring.append(pcm, block_start)
                     cursor_sec = block_start + len(pcm) / self.sample_rate
-                    if (
-                        progress_callback
-                        and cursor_sec - last_progress_sec >= 0.3
-                    ):
+                    if progress_callback and cursor_sec - last_progress_sec >= 0.3:
                         last_progress_sec = cursor_sec
                         progress_callback(cursor_sec, total_sec)
                     for segment in segmenter.push(pcm, block_start):
@@ -719,9 +679,7 @@ def match_keyword_by_pinyin_levenshtein(
     for window_offset in range(text_count - keyword_count + 1):
         win_end = window_offset + keyword_count
         sub_pinyins = text_pinyins[window_offset:win_end]
-        distance = sum(
-            1 for p1, p2 in zip(sub_pinyins, keyword_pinyins) if p1 != p2
-        )
+        distance = sum(1 for p1, p2 in zip(sub_pinyins, keyword_pinyins, strict=False) if p1 != p2)
         if distance <= max_distance:
             return True
     return False
@@ -745,9 +703,7 @@ def match_keyword_by_pinyin(text: str, keyword: str) -> bool:
         return True
 
     max_distance = 1 if len(keyword) >= 4 else 0
-    return match_keyword_by_pinyin_levenshtein(
-        text, keyword, max_distance=max_distance
-    )
+    return match_keyword_by_pinyin_levenshtein(text, keyword, max_distance=max_distance)
 
 
 KEYWORD_LABELS = [
@@ -772,10 +728,10 @@ KEYWORD_LABELS = [
 
 
 def process_transcribed_words(
-    words: List[Dict[str, Any]],
+    words: list[dict[str, Any]],
     sentence_gap_sec: float = 1.0,
-    protected_words: Optional[Any] = None,
-) -> List[Dict[str, Any]]:
+    protected_words: Any | None = None,
+) -> list[dict[str, Any]]:
     """对字/词按停顿切分出句子，并提取关键事件.
 
     每个句子推送一条事件（带完整 text）；检测到的关键词与 9 字符设备码作为
@@ -797,11 +753,7 @@ def process_transcribed_words(
     if not words:
         return []
 
-    words = [
-        word_item
-        for word_item in words
-        if word_item is not None and word_item.get("word")
-    ]
+    words = [word_item for word_item in words if word_item is not None and word_item.get("word")]
     if not words:
         return []
 
@@ -818,12 +770,8 @@ def process_transcribed_words(
     current_sentence = []
     tail_text = ""
     for word_item in words:
-        if current_sentence and (
-            word_item["start"] - current_sentence[-1]["end"] > sentence_gap_sec
-        ):
-            if not tail_breaks_protected_word(
-                tail_text, word_item["word"], protected
-            ):
+        if current_sentence and (word_item["start"] - current_sentence[-1]["end"] > sentence_gap_sec):
+            if not tail_breaks_protected_word(tail_text, word_item["word"], protected):
                 sentences.append(current_sentence)
                 current_sentence = []
                 tail_text = ""
@@ -843,47 +791,42 @@ def process_transcribed_words(
         audio_timestamp = round(sentence_words[0]["start"], 2)
 
         normalized_text = normalize_spoken_text(text)
-        device_codes = [
-            match.group(1)
-            for match in NORM_DEVICE_PATTERN.finditer(normalized_text)
-        ]
+        device_codes = [match.group(1) for match in NORM_DEVICE_PATTERN.finditer(normalized_text)]
 
-        def _position_in_text(keyword: str) -> int:
+        def _position_in_text(keyword: str, current_text: str, current_raw_text: str) -> int:
             """返回关键词在句中的首次出现位置；拼音模糊匹配（字面不存在）时返回 -1.
 
             Args:
                 keyword: 待定位的关键词.
+                current_text: 纠错后的文本.
+                current_raw_text: 原始转录文本.
 
             Returns:
                 字符下标；字面未出现时返回 -1.
             """
-            for haystack in (text, raw_text):
+            for haystack in (current_text, current_raw_text):
                 index = haystack.find(keyword)
                 if index >= 0:
                     return index
             return -1
 
-        found: List[tuple] = []
+        found: list[tuple] = []
         order_index = 0
 
         for device_code in device_codes:
             found.append((order_index, device_code))
             order_index += 1
 
-        keyword_hits: List[tuple] = []
+        keyword_hits: list[tuple] = []
         for keyword, label in KEYWORD_LABELS:
             if keyword == "收到":
-                matched = text.strip() == "收到" or match_keyword_by_pinyin(
-                    text, keyword
-                )
+                matched = text.strip() == "收到" or match_keyword_by_pinyin(text, keyword)
             else:
                 matched = match_keyword_by_pinyin(text, keyword)
             if not matched:
                 continue
-            position = _position_in_text(keyword)
-            keyword_hits.append(
-                (position if position >= 0 else len(text) + order_index, label)
-            )
+            position = _position_in_text(keyword, text, raw_text)
+            keyword_hits.append((position if position >= 0 else len(text) + order_index, label))
             order_index += 1
         keyword_hits.sort(key=lambda item: item[0])
 

@@ -57,9 +57,7 @@ def main() -> None:
     detection_config = dict(config.get("tracker", {}).get("detection", {}))
     detection_config.update(config.get("identity", {}).get("detection", {}) or {})
     detector = ObjectDetector(
-        model_path=paths.get_model_path(
-            "detection", detection_config.get("weights", "yolo11_MOT.pt")
-        ),
+        model_path=paths.get_model_path("detection", detection_config.get("weights", "yolo11_MOT.pt")),
         pose_model_path=None,
         conf_threshold=float(detection_config.get("conf_threshold", 0.65)),
         nms_threshold=float(detection_config.get("nms_threshold", 0.35)),
@@ -119,8 +117,9 @@ def main() -> None:
         anchors[role] = [int(round(xs)), int(round(ys))]
         print(f"[calib] {role}: {len(pts)} 样本 -> anchor {anchors[role]}")
     print("[calib] 可粘贴进 data/workstations.json:")
-    print(json.dumps({"rooms": {args.room: {k: {"anchor": v} for k, v in anchors.items()}}},
-                     ensure_ascii=False, indent=2))
+    print(
+        json.dumps({"rooms": {args.room: {k: {"anchor": v} for k, v in anchors.items()}}}, ensure_ascii=False, indent=2)
+    )
 
 
 if __name__ == "__main__":

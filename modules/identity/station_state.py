@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional
 
 from core.geometry import Point, Polygon, point_in_polygon
 
@@ -25,7 +24,7 @@ class StationMonitor:
 
     def __init__(
         self,
-        polygons_px: Dict[str, Polygon],
+        polygons_px: dict[str, Polygon],
         away_hold_sec: float = 2.0,
     ) -> None:
         """初始化.
@@ -34,14 +33,13 @@ class StationMonitor:
             polygons_px: 身份 -> 工位像素多边形.
             away_hold_sec: 连续离岗超过该秒数才确认离岗（防抖）.
         """
-        self._polygons: Dict[str, Polygon] = dict(polygons_px or {})
+        self._polygons: dict[str, Polygon] = dict(polygons_px or {})
         self._away_hold = max(0.0, float(away_hold_sec))
-        self._state: Dict[str, Dict[str, Optional[float]]] = {
-            identity: {"absent_since": None, "away_start": None}
-            for identity in self._polygons
+        self._state: dict[str, dict[str, float | None]] = {
+            identity: {"absent_since": None, "away_start": None} for identity in self._polygons
         }
 
-    def is_on_station(self, identity: str, center: Optional[Point]) -> bool:
+    def is_on_station(self, identity: str, center: Point | None) -> bool:
         """判断某身份当前是否在其工位多边形内.
 
         Args:
@@ -85,9 +83,9 @@ class StationMonitor:
     def update(
         self,
         timestamp: float,
-        identity_centers: Dict[str, Optional[Point]],
-        active: Optional[set] = None,
-    ) -> List[dict]:
+        identity_centers: dict[str, Point | None],
+        active: set | None = None,
+    ) -> list[dict]:
         """用本帧各身份的位置更新状态机.
 
         Args:
@@ -100,7 +98,7 @@ class StationMonitor:
         Returns:
             本帧新产生的状态事件列表（away_start / away_end）.
         """
-        events: List[dict] = []
+        events: list[dict] = []
         for identity in self._polygons:
             state = self._state[identity]
             if active is not None and identity not in active:
@@ -138,10 +136,7 @@ class StationMonitor:
 
             if state.get("absent_since") is None:
                 state["absent_since"] = float(timestamp)
-            if (
-                state.get("away_start") is None
-                and float(timestamp) - float(state["absent_since"]) >= self._away_hold
-            ):
+            if state.get("away_start") is None and float(timestamp) - float(state["absent_since"]) >= self._away_hold:
                 state["away_start"] = float(state["absent_since"])
                 events.append(
                     {
@@ -160,7 +155,7 @@ class StationMonitor:
                 )
         return events
 
-    def close(self, timestamp: float) -> List[dict]:
+    def close(self, timestamp: float) -> list[dict]:
         """视频结束时收尾：把未闭合的离岗段就地闭合.
 
         Args:
@@ -169,7 +164,7 @@ class StationMonitor:
         Returns:
             补发的 away_end 事件列表.
         """
-        events: List[dict] = []
+        events: list[dict] = []
         for identity, state in self._state.items():
             away_start = state.get("away_start")
             if away_start is None:

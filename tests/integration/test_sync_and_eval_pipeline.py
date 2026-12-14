@@ -144,9 +144,7 @@ class TestSyncAndEvalPipelineIntegration(unittest.TestCase):
             extractor._enabled_modules = {"voice", "tracker", "gaze", "behavior"}
 
             with patch("evaluation.flow_data_extractor.time.sleep", return_value=None):
-                voice_evs, tracker_evs, gaze_evs, behavior_evs = extractor.extract(
-                    10.0, 20.0, wait=True, timeout=5
-                )
+                voice_evs, tracker_evs, gaze_evs, behavior_evs = extractor.extract(10.0, 20.0, wait=True, timeout=5)
 
             self.assertEqual([ev["localSec"] for ev in voice_evs], [12.0])
             self.assertEqual(tracker_evs, [])
@@ -162,9 +160,7 @@ class TestSyncAndEvalPipelineIntegration(unittest.TestCase):
                     "behavior": behavior_evs,
                 }
             )
-            saved_file = os.path.join(
-                result_dir, "evaluation", "extracted_supervision_7.json"
-            )
+            saved_file = os.path.join(result_dir, "evaluation", "extracted_supervision_7.json")
             self.assertTrue(os.path.isfile(saved_file))
             with open(saved_file, encoding="utf-8") as file_obj:
                 loaded = json.load(file_obj)

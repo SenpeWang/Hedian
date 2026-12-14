@@ -5,7 +5,6 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
@@ -20,15 +19,14 @@ class PathConfig:
         model_root: 模型根目录, 各模块权重按子目录区分.
         result_root: 结果根目录, 运行产物按 run_id / module 分目录.
     """
+
     base_dir: Path
     data_root: Path
     model_root: Path
     result_root: Path
 
     @classmethod
-    def from_config(
-        cls, config: dict, base_dir: Optional[str] = None
-    ) -> "PathConfig":
+    def from_config(cls, config: dict, base_dir: str | None = None) -> "PathConfig":
         """根据配置构造路径配置.
 
         Args:
@@ -78,9 +76,7 @@ class PathConfig:
         path.mkdir(parents=True, exist_ok=True)
         return path / filename
 
-    def get_result_dir(
-        self, run_id: str, module: Optional[str] = None
-    ) -> Path:
+    def get_result_dir(self, run_id: str, module: str | None = None) -> Path:
         """获取结果目录, 并创建目录.
 
         Args:

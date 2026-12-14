@@ -26,7 +26,7 @@
 
 | 维度 | 约束对象 | 约束内容 | 执行载体 | 违规后果 |
 |---|---|---|---|---|
-| **浅层约束** | 语法、格式、静态卫生 | Python 编译与 `ruff`（`E`/`W`/`F`、120 列）；前端 ESLint / `vue-tsc` / `vite build`（推荐 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
+| **浅层约束** | 语法、格式、静态卫生 | Python 编译、`ruff`（`E`/`W`/`F`/`I`/`UP`/`B` + `format`，120 列）与 `ty check`（`uv` 锁定依赖）；前端 ESLint / `vue-tsc` / `vite build`（推荐 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
 | **浅层约束** | 注释卫生 | 全仓源码与配置禁止普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | `tools/check_no_comments.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 10px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 提交格式与文档同步核对 | Conventional Commits 校验；本地工作区与 PR 阶段输出变更源码的文档同步提醒 | `commitlint.yml`、`check_docs.py`（`--working-tree` / `--pr-diff`） | **commitlint 拦截 / 同步告警** |
@@ -51,7 +51,7 @@
      - [config.yaml](config.yaml) 的全部 14 个顶层配置段必须在 README 文档中有覆盖说明；
      - `assets/*.svg` 必须为合法 XML、存在显式 `viewBox`、禁止 `<!-- -->` 注释与 `<foreignObject>`/`<script>`/`@import`，且全图有效 `font-size ≥ 10`（规范见 [assets/README.md](assets/README.md)）。
 3. **代码质量与构建门禁**
-   - Python：`python -m compileall -q main.py core modules evaluation rules web tools tests` 与 `ruff check .`（配置见 [pyproject.toml](pyproject.toml)）。
+   - Python：通过 `uv sync --frozen --only-group dev` 锁定工具链并执行 `uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests`、`uv run --no-sync ruff check .`、`uv run --no-sync ruff format --check .` 与 `uv run --no-sync ty check`（覆盖 `core/`、`rules/`、`web/`、`evaluation/flow_*.py`、`tools/check_*.py`，配置见 [pyproject.toml](pyproject.toml)）。
    - 前端：CI 运行 `npm run lint` 与 `npm run build`（`vue-tsc -b && vite build`）；提交前推荐本地补充 `npx prettier --check 'src/**/*.{ts,vue}'`。
 4. **提交格式与实时同步核对**
    - 提交信息遵循 [commitlint.config.mjs](commitlint.config.mjs)（`type(scope): subject`，`subject` 使用祈使句简体中文且不加句号）。
@@ -101,12 +101,16 @@
 ## 三、本地验证命令速查
 
 ```bash
-python3 tools/check_no_comments.py
-python3 tools/check_docs.py
-python3 tools/check_docs.py --working-tree
-python3 -m compileall -q main.py core modules evaluation rules web tools tests
-python3 -m unittest discover -s tests -v
-python3 -m unittest discover -s tests/integration -v
+uv sync --frozen --only-group dev
+uv run --no-sync python tools/check_no_comments.py
+uv run --no-sync python tools/check_docs.py
+uv run --no-sync python tools/check_docs.py --working-tree
+uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync ty check
+uv run --no-sync python -m unittest discover -s tests -v
+uv run --no-sync python -m unittest discover -s tests/integration -v
 ```
 
 前端变更时（需已安装 `frontend/node_modules`）：

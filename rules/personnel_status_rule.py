@@ -12,7 +12,7 @@
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from core.base_storage import write_json_atomic
 from core.event_bus import EventBus, EventTopic
@@ -27,7 +27,7 @@ VIOLATIONS_FILENAME = "personnel_status_violations.json"
 class PersonnelStatusRule(BaseRule):
     """人员状态监控制度."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化人员状态监控制度.
 
         Args:
@@ -35,19 +35,19 @@ class PersonnelStatusRule(BaseRule):
                 缺省值即规程口径（视线离开盘台 60s、无人值守 10s）.
         """
         self._config = config or {}
-        self._event_bus: Optional[EventBus] = None
+        self._event_bus: EventBus | None = None
 
         self._gaze_away_sec = float(self._config.get("gaze_away_sec", 60.0))
         self._no_people_sec = float(self._config.get("no_people_sec", 10.0))
 
-        self._violations: List[Dict[str, Any]] = []
+        self._violations: list[dict[str, Any]] = []
         self._current_people_count = -1
 
         self._no_people_start_ts = None
         self._last_event_ts = 0.0
-        self._away_start: Dict[str, float] = {}
-        self._open_violation: Dict[str, Dict[str, Any]] = {}
-        self._result_dir: Optional[str] = None
+        self._away_start: dict[str, float] = {}
+        self._open_violation: dict[str, dict[str, Any]] = {}
+        self._result_dir: str | None = None
 
     def name(self) -> str:
         """制度名称.
@@ -65,9 +65,7 @@ class PersonnelStatusRule(BaseRule):
         """
         self._event_bus = event_bus
         event_bus.subscribe(EventTopic.GAZE_ALERT, self._on_gaze_alert)
-        event_bus.subscribe(
-            EventTopic.TRACKER_HEADCOUNT, self._on_people_count
-        )
+        event_bus.subscribe(EventTopic.TRACKER_HEADCOUNT, self._on_people_count)
         event_bus.subscribe(EventTopic.IDENTITY_AWAY, self._on_identity_away)
 
     def set_result_dir(self, result_dir: str) -> None:
@@ -86,9 +84,7 @@ class PersonnelStatusRule(BaseRule):
         """
         return True
 
-    def _close_no_people_window(
-        self, end_ts: float, context_label: str, log_short: bool = False
-    ) -> None:
+    def _close_no_people_window(self, end_ts: float, context_label: str, log_short: bool = False) -> None:
         """结算一段无人值守时间窗, 达到阈值时追加违规记录.
 
         Args:
@@ -101,12 +97,9 @@ class PersonnelStatusRule(BaseRule):
         duration_sec = end_ts - self._no_people_start_ts
         if duration_sec >= self._no_people_sec:
             description = (
-                f"警报：主控室无人值守（人员少于1人）持续超过"
-                f"{self._no_people_sec:g}S（实际持续 {duration_sec:.1f}秒）"
+                f"警报：主控室无人值守（人员少于1人）持续超过{self._no_people_sec:g}S（实际持续 {duration_sec:.1f}秒）"
             )
-            logger.warning(
-                f"人员状态违规 ({context_label}): {description} @{end_ts:.1f}s"
-            )
+            logger.warning(f"人员状态违规 ({context_label}): {description} @{end_ts:.1f}s")
             violation = {
                 "localSec": self._no_people_start_ts,
                 "event": "NO_OPERATOR_VIOLATION",
@@ -118,20 +111,17 @@ class PersonnelStatusRule(BaseRule):
             self._violations.append(violation)
         elif log_short:
             logger.info(
-                f"人员状态监控: 无人值守时长仅 {duration_sec:.1f}秒，"
-                f"未达 {self._no_people_sec:g}S 阈值，不作记录"
+                f"人员状态监控: 无人值守时长仅 {duration_sec:.1f}秒，未达 {self._no_people_sec:g}S 阈值，不作记录"
             )
         self._no_people_start_ts = None
 
-    def finalize(self) -> Optional[Dict[str, Any]]:
+    def finalize(self) -> dict[str, Any] | None:
         """收尾：检查未结束的无人值守状态是否超过告警阈值.
 
         Returns:
             无返回内容，违规记录直接追加到 _violations.
         """
-        self._close_no_people_window(
-            self._last_event_ts, context_label="PeopleCount/Finalize"
-        )
+        self._close_no_people_window(self._last_event_ts, context_label="PeopleCount/Finalize")
 
         for identity, violation in list(self._open_violation.items()):
             start = self._away_start.get(identity)
@@ -140,14 +130,12 @@ class PersonnelStatusRule(BaseRule):
             duration = max(0.0, self._last_event_ts - start)
             cn = _IDENTITY_CN.get(identity, identity)
             violation["duration"] = round(duration, 2)
-            violation["description"] = (
-                f"警报：{cn}离岗持续 {duration:.1f}秒（视频结束仍未返岗）"
-            )
+            violation["description"] = f"警报：{cn}离岗持续 {duration:.1f}秒（视频结束仍未返岗）"
             self._open_violation.pop(identity, None)
             self._away_start.pop(identity, None)
         return None
 
-    def _on_gaze_alert(self, event: Dict[str, Any]) -> None:
+    def _on_gaze_alert(self, event: dict[str, Any]) -> None:
         """处理两名操纵员视线同时离开盘台超过 60 秒的事件.
 
         Args:
@@ -160,15 +148,11 @@ class PersonnelStatusRule(BaseRule):
         heads_count = payload.get("heads_count", 0)
 
         if away_duration < self._gaze_away_sec:
-            logger.debug(
-                f"凝视告警忽略: 仅 {away_duration:.1f}秒，"
-                f"未达 {self._gaze_away_sec:g} 秒阈值"
-            )
+            logger.debug(f"凝视告警忽略: 仅 {away_duration:.1f}秒，未达 {self._gaze_away_sec:g} 秒阈值")
             return
 
         description = (
-            f"警报：两名操纵员视线同时离开盘台持续超过"
-            f"{self._gaze_away_sec:g}秒（实际持续 {away_duration:.1f}秒）"
+            f"警报：两名操纵员视线同时离开盘台持续超过{self._gaze_away_sec:g}秒（实际持续 {away_duration:.1f}秒）"
         )
         logger.warning(f"人员状态违规 (Gaze): {description} @{timestamp:.1f}s")
 
@@ -182,7 +166,7 @@ class PersonnelStatusRule(BaseRule):
         }
         self._violations.append(violation)
 
-    def _on_people_count(self, event: Dict[str, Any]) -> None:
+    def _on_people_count(self, event: dict[str, Any]) -> None:
         """处理人数统计事件（TRACKER_HEADCOUNT）.
 
         Args:
@@ -198,15 +182,11 @@ class PersonnelStatusRule(BaseRule):
         if count < 1:
             if self._no_people_start_ts is None:
                 self._no_people_start_ts = timestamp
-                logger.info(
-                    f"人员状态监控: 开始记录无人值守状态计时 @{timestamp:.1f}s"
-                )
+                logger.info(f"人员状态监控: 开始记录无人值守状态计时 @{timestamp:.1f}s")
         elif self._no_people_start_ts is not None:
-            self._close_no_people_window(
-                timestamp, context_label="PeopleCount", log_short=True
-            )
+            self._close_no_people_window(timestamp, context_label="PeopleCount", log_short=True)
 
-    def _on_identity_away(self, event: Dict[str, Any]) -> None:
+    def _on_identity_away(self, event: dict[str, Any]) -> None:
         """处理身份模块发布的工位离岗事件（IDENTITY_AWAY）.
 
         Args:
@@ -229,9 +209,7 @@ class PersonnelStatusRule(BaseRule):
                 "source": "identity",
                 "description": f"警报：{cn}离岗",
             }
-            logger.warning(
-                f"人员状态违规 (StationAway): {cn}离岗 @{timestamp:.1f}s"
-            )
+            logger.warning(f"人员状态违规 (StationAway): {cn}离岗 @{timestamp:.1f}s")
             self._violations.append(violation)
             self._away_start[identity] = timestamp
             self._open_violation[identity] = violation
@@ -249,12 +227,8 @@ class PersonnelStatusRule(BaseRule):
             return
         cn = _IDENTITY_CN.get(identity, identity)
         violation["duration"] = round(float(duration), 2)
-        violation["description"] = (
-            f"警报：{cn}离岗，已持续 {float(duration):.1f}秒"
-        )
-        logger.info(
-            f"人员状态监控: {cn}返岗（离岗 {float(duration):.1f}秒）"
-        )
+        violation["description"] = f"警报：{cn}离岗，已持续 {float(duration):.1f}秒"
+        logger.info(f"人员状态监控: {cn}返岗（离岗 {float(duration):.1f}秒）")
 
     def save_results(self, result_dir: str) -> None:
         """把违规明细落盘到 result_dir/rules/personnel_status_violations.json.
@@ -296,7 +270,7 @@ class PersonnelStatusRule(BaseRule):
         self._open_violation = {}
 
 
-def register(config: Optional[Dict[str, Any]] = None) -> PersonnelStatusRule:
+def register(config: dict[str, Any] | None = None) -> PersonnelStatusRule:
     """实例化并返回人员状态监控制度实例.
 
     Args:

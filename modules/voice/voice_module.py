@@ -6,13 +6,12 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from core.base_module import BaseModule
 from core.event_bus import EventBus, EventTopic
 from core.inference_stream import InferenceStream
 from core.path_manager import PathConfig
-
 from modules.voice.sentence_assembler import SentenceAssembler
 from modules.voice.speech_transcriber import (
     SpeechTranscriber,
@@ -34,7 +33,7 @@ class VoiceModule(BaseModule):
     def __init__(
         self,
         event_bus: EventBus,
-        config: Dict[str, Any],
+        config: dict[str, Any],
         paths: PathConfig,
         inference_stream: InferenceStream,
     ) -> None:
@@ -47,9 +46,9 @@ class VoiceModule(BaseModule):
             inference_stream: 推理流写入端.
         """
         super().__init__(event_bus, config, paths, inference_stream)
-        self._transcriber: Optional[SpeechTranscriber] = None
-        self._result_storage: Optional[VoiceStorage] = None
-        self._events: List[Dict[str, Any]] = []
+        self._transcriber: SpeechTranscriber | None = None
+        self._result_storage: VoiceStorage | None = None
+        self._events: list[dict[str, Any]] = []
 
     @property
     def module_name(self) -> str:
@@ -74,13 +73,9 @@ class VoiceModule(BaseModule):
                 sample_rate=voice_config.get("sample_rate", 16000),
                 torch_dtype=voice_config.get("torch_dtype"),
                 vad_noise_db=voice_config.get("vad_noise_db", -35.0),
-                vad_min_silence_sec=voice_config.get(
-                    "vad_min_silence_sec", 0.8
-                ),
+                vad_min_silence_sec=voice_config.get("vad_min_silence_sec", 0.8),
                 vad_speech_pad_sec=voice_config.get("vad_speech_pad_sec", 0.2),
-                vad_min_speech_sec=voice_config.get(
-                    "vad_min_speech_sec", 0.35
-                ),
+                vad_min_speech_sec=voice_config.get("vad_min_speech_sec", 0.35),
                 vad_max_chunk_sec=voice_config.get("vad_max_chunk_sec", 30.0),
             )
 
@@ -130,7 +125,7 @@ class VoiceModule(BaseModule):
             protected_hold_sec=voice_config.get("protected_hold_sec", 2.0),
         )
 
-        def handle_sentence(sentence_words: List[Dict[str, Any]]) -> None:
+        def handle_sentence(sentence_words: list[dict[str, Any]]) -> None:
             """把一句（可能由多段拼成）转成事件并推送、落盘.
 
             Args:
@@ -161,9 +156,7 @@ class VoiceModule(BaseModule):
                             "data": {"text": display_text, "keys": keys},
                         },
                     )
-                    self.inference_stream.update_module_snapshot(
-                        "voice", {"latest_text": display_text}
-                    )
+                    self.inference_stream.update_module_snapshot("voice", {"latest_text": display_text})
 
                 if key_moment:
                     self.push_display(
@@ -191,7 +184,7 @@ class VoiceModule(BaseModule):
                 self._result_storage.save_results(self._run_id, self._events)
 
         def on_segment(
-            words: List[Dict[str, Any]],
+            words: list[dict[str, Any]],
             seg_start: float,
             seg_end: float,
             total_sec: float,
@@ -238,16 +231,10 @@ class VoiceModule(BaseModule):
                 "speech_pad": voice_config.get("vad_speech_pad_sec", 0.2),
                 "min_speech": voice_config.get("vad_min_speech_sec", 0.35),
                 "max_chunk": voice_config.get("vad_max_chunk_sec", 30.0),
-                "split_search_sec": voice_config.get(
-                    "vad_split_search_sec", 1.0
-                ),
-                "split_margin_db": voice_config.get(
-                    "vad_split_margin_db", 6.0
-                ),
+                "split_search_sec": voice_config.get("vad_split_search_sec", 1.0),
+                "split_margin_db": voice_config.get("vad_split_margin_db", 6.0),
                 "window_sec": voice_config.get("fixed_window_sec", 20.0),
-                "overlap_sec": voice_config.get(
-                    "fixed_window_overlap_sec", 5.0
-                ),
+                "overlap_sec": voice_config.get("fixed_window_overlap_sec", 5.0),
             },
             boundary_overlap_sec=voice_config.get("boundary_overlap_sec", 0.4),
             block_sec=voice_config.get("stream_block_sec", 0.2),
@@ -280,15 +267,10 @@ class VoiceModule(BaseModule):
                 self.paths.base_dir
                 / self.config.get("voice", {}).get(
                     "source",
-                    self.config.get("videos", {}).get(
-                        "front", "data/videos/camFRONT.mpg"
-                    ),
+                    self.config.get("videos", {}).get("front", "data/videos/camFRONT.mpg"),
                 )
             )
-        if (
-            not Path(video_path).is_absolute()
-            and not Path(video_path).exists()
-        ):
+        if not Path(video_path).is_absolute() and not Path(video_path).exists():
             return str(self.paths.base_dir / video_path)
         return video_path
 

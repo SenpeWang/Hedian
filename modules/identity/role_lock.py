@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -19,8 +19,8 @@ from modules.identity.station_state import point_in_polygon
 
 logger = logging.getLogger("module.identity.lock")
 
-ROLES: Tuple[str, ...] = ("LEADER", "ROAD1", "ROAD2")
-Polygon = Sequence[Tuple[float, float]]
+ROLES: tuple[str, ...] = ("LEADER", "ROAD1", "ROAD2")
+Polygon = Sequence[tuple[float, float]]
 
 
 class RoleLock:
@@ -32,7 +32,7 @@ class RoleLock:
 
     def __init__(
         self,
-        polygons_px: Dict[str, Polygon],
+        polygons_px: dict[str, Polygon],
         spatial_threshold: float = 1.2,
         margin: float = 0.10,
         aggregation: str = "topk_mean",
@@ -80,25 +80,23 @@ class RoleLock:
         self._auto_reg_frames = int(auto_register_frames)
         self._max_templates = int(max_templates_per_role)
 
-        self.templates: Dict[str, List[np.ndarray]] = {r: [] for r in ROLES}
-        self.locked: Dict[str, Optional[int]] = {r: None for r in ROLES}
-        self.pending: Dict[str, dict] = {}
-        self._absent_since: Dict[int, float] = {}
-        self._station_streak: Dict[str, dict] = {}
-        self._elim_streak: Dict[str, dict] = {}
+        self.templates: dict[str, list[np.ndarray]] = {r: [] for r in ROLES}
+        self.locked: dict[str, int | None] = {r: None for r in ROLES}
+        self.pending: dict[str, dict] = {}
+        self._absent_since: dict[int, float] = {}
+        self._station_streak: dict[str, dict] = {}
+        self._elim_streak: dict[str, dict] = {}
 
     def has_templates(self, role: str) -> bool:
         """该角色是否已有底库模板."""
         return bool(self.templates.get(role))
 
-    def template_matrix(self, role: str) -> Optional[np.ndarray]:
+    def template_matrix(self, role: str) -> np.ndarray | None:
         """取该角色底库矩阵 (N, D)，无模板返回 None."""
         tpl = self.templates.get(role) or []
         return np.vstack(tpl) if tpl else None
 
-    def register(
-        self, role: str, embedding: np.ndarray, cross_exclusive: float = 0.80
-    ) -> bool:
+    def register(self, role: str, embedding: np.ndarray, cross_exclusive: float = 0.80) -> bool:
         """向指定角色底库追加一条模板.
 
         Args:
@@ -127,9 +125,9 @@ class RoleLock:
     def update(
         self,
         timestamp: float,
-        people: List[dict],
-        present_tids: Optional[set] = None,
-    ) -> Dict[str, Optional[int]]:
+        people: list[dict],
+        present_tids: set | None = None,
+    ) -> dict[str, int | None]:
         """用本帧观测更新锁定状态.
 
         Args:
@@ -160,14 +158,12 @@ class RoleLock:
                 continue
             since = self._absent_since.setdefault(tid, timestamp)
             if timestamp - since >= self._absent_hold:
-                logger.info(
-                    "释放角色 %s（tid=%s 已 %.1fs 不在画面）", role, tid, timestamp - since
-                )
+                logger.info("释放角色 %s（tid=%s 已 %.1fs 不在画面）", role, tid, timestamp - since)
                 self.locked[role] = None
                 self.pending.pop(role, None)
                 self._absent_since.pop(tid, None)
 
-    def _auto_register(self, timestamp: float, people: List[dict]) -> None:
+    def _auto_register(self, timestamp: float, people: list[dict]) -> None:
         """某人在角色工位稳定停留 → 自动把其人脸注册为该角色底库."""
         for role in ROLES:
             if self.templates.get(role):
@@ -194,11 +190,13 @@ class RoleLock:
                 if self.register(role, emb):
                     logger.info(
                         "自动注册底库 %s ← tid=%s（连续在岗 %d 帧）",
-                        role, occupant["tid"], streak["frames"],
+                        role,
+                        occupant["tid"],
+                        streak["frames"],
                     )
                     self._station_streak[role] = {"tid": None, "frames": 0}
 
-    def _confirm_by_face(self, timestamp: float, people: List[dict]) -> None:
+    def _confirm_by_face(self, timestamp: float, people: list[dict]) -> None:
         """人脸匹配 + 驻留确认 → 锁定角色."""
         for role in ROLES:
             if self.locked.get(role) is not None:
@@ -206,7 +204,7 @@ class RoleLock:
             templates = self.template_matrix(role)
             if templates is None:
                 continue
-            best: Optional[tuple] = None
+            best: tuple | None = None
             for person in people:
                 if person.get("tid") in self.locked.values():
                     continue
@@ -262,7 +260,7 @@ class RoleLock:
 
     def _role_is_best(self, embedding: np.ndarray, role: str) -> bool:
         """竞争唯一性：该脸必须最像目标角色（或差距在 margin 内）."""
-        dists: Dict[str, float] = {}
+        dists: dict[str, float] = {}
         for other in ROLES:
             tpl = self.template_matrix(other)
             if tpl is None:
@@ -275,9 +273,7 @@ class RoleLock:
             return True
         return (dists[role] - dists[best_role]) <= self._margin
 
-    def _assign_by_elimination(
-        self, timestamp: float, people: List[dict], present_tids: set
-    ) -> None:
+    def _assign_by_elimination(self, timestamp: float, people: list[dict], present_tids: set) -> None:
         """排除法补位：恰好 3 人、恰好 1 个角色空缺、唯一未分配者站在该角色工位内."""
         if len(present_tids) != 3:
             self._elim_streak.clear()
@@ -308,7 +304,9 @@ class RoleLock:
             self._elim_streak.pop(role, None)
             logger.info(
                 "排除法补位 %s ← tid=%s（连续 %d 帧）",
-                role, person["tid"], streak["frames"],
+                role,
+                person["tid"],
+                streak["frames"],
             )
 
     def _tick_pending(self, timestamp: float, present_tids: set) -> None:

@@ -12,9 +12,9 @@
   每个模块运行在独立进程中，通过 Redis 通信。
 """
 
-import sys
-import os
 import glob
+import os
+import sys
 import threading
 import time
 
@@ -22,7 +22,7 @@ try:
     _nv_root = os.path.join(
         sys.prefix,
         "lib",
-        "python%d.%d" % sys.version_info[:2],
+        f"python{sys.version_info[0]}.{sys.version_info[1]}",
         "site-packages",
         "nvidia",
     )
@@ -37,17 +37,16 @@ try:
     _nv_libs = glob.glob(os.path.join(_nv_root, "*", "lib"))
     if _nv_libs:
         _current = os.environ.get("LD_LIBRARY_PATH", "")
-        os.environ["LD_LIBRARY_PATH"] = ":".join(_nv_libs) + (
-            ":" + _current if _current else ""
-        )
+        os.environ["LD_LIBRARY_PATH"] = ":".join(_nv_libs) + (":" + _current if _current else "")
 except Exception:
     pass
 
 import argparse
 import multiprocessing
-import redis
-import cv2
 from datetime import datetime
+
+import cv2
+import redis
 
 parser = argparse.ArgumentParser(description="核电站监护制合规检测系统")
 parser.add_argument("--gpu", type=str, default="0", help="GPU 编号 (默认: 0)")
@@ -73,8 +72,8 @@ os.chdir(BASE_DIR)
 from core.config_manager import (
     ConfigManager,
 )
+from core.logger import add_root_file_handler, setup_logger
 from core.path_manager import PathConfig
-from core.logger import setup_logger, add_root_file_handler
 
 REDIS_HOST = "localhost"
 REDIS_PORT = 6379
@@ -131,9 +130,7 @@ def _run_module_process(
         env_setup: 可选的环境变量修正回调, 在导入模块前执行.
     """
     os.environ["CUDA_VISIBLE_DEVICES"] = str(
-        config_dict.get("gpu_map", {}).get(
-            module_name, config_dict.get("gpu_default", "0")
-        )
+        config_dict.get("gpu_map", {}).get(module_name, config_dict.get("gpu_default", "0"))
     )
     import torch
 
@@ -144,6 +141,7 @@ def _run_module_process(
             "按约定禁止 CPU 回退, 拒绝启动"
         )
     from pathlib import Path
+
     from core.event_bus import EventBus
     from core.inference_stream import InferenceStream
     from core.path_manager import PathConfig
@@ -211,9 +209,7 @@ def _run_module_process(
 
     inference_stream.stop()
     event_bus.stop()
-    logger.info(
-        f"{module_name} 进程完成本轮推理 run_id={run_id}，顺利退出并 100% 释放 GPU VRAM"
-    )
+    logger.info(f"{module_name} 进程完成本轮推理 run_id={run_id}，顺利退出并 100% 释放 GPU VRAM")
 
 
 def run_voice_process(config_dict, paths_dict, video_path, run_id) -> None:
@@ -227,9 +223,7 @@ def run_voice_process(config_dict, paths_dict, video_path, run_id) -> None:
     """
     from modules.voice import VoiceModule
 
-    _run_module_process(
-        "voice", VoiceModule, config_dict, paths_dict, video_path, run_id
-    )
+    _run_module_process("voice", VoiceModule, config_dict, paths_dict, video_path, run_id)
 
 
 def _clear_ld_library_path() -> None:
@@ -238,9 +232,7 @@ def _clear_ld_library_path() -> None:
         del os.environ["LD_LIBRARY_PATH"]
 
 
-def run_tracker_process(
-    config_dict, paths_dict, video_path, run_id
-) -> None:
+def run_tracker_process(config_dict, paths_dict, video_path, run_id) -> None:
     """运行跟踪器处理进程.
 
     Args:
@@ -273,9 +265,7 @@ def run_behavior_process(config_dict, paths_dict, video_path, run_id) -> None:
     """
     from modules.behavior import BehaviorModule
 
-    _run_module_process(
-        "behavior", BehaviorModule, config_dict, paths_dict, video_path, run_id
-    )
+    _run_module_process("behavior", BehaviorModule, config_dict, paths_dict, video_path, run_id)
 
 
 def run_identity_process(config_dict, paths_dict, video_path, run_id) -> None:
@@ -312,6 +302,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         run_id: 初始运行标识; None 时规则与评估器使用 result_root 级目录.
     """
     from pathlib import Path
+
     from core.event_bus import EventBus
     from core.inference_sync import InferenceSync
     from core.path_manager import PathConfig
@@ -358,10 +349,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             if total_frames > 0 and video_fps > 0:
                 total_sec = total_frames / video_fps
                 video_duration = max(video_duration, total_sec)
-                logger.info(
-                    f"视频 {video_path}: {total_frames}帧@{video_fps:.1f}fps, "
-                    f"时长 {total_sec:.2f}s"
-                )
+                logger.info(f"视频 {video_path}: {total_frames}帧@{video_fps:.1f}fps, 时长 {total_sec:.2f}s")
             cap.release()
         logger.info(f"读取视频时长完成（取最大）: {video_duration:.2f}s")
     except Exception as e:
@@ -378,13 +366,11 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         total_sec=video_duration,
         event_bus=event_bus,
     )
-    flow_result_dir = (
-        str(paths.get_result_dir(run_id)) if run_id else str(paths.result_root)
-    )
+    flow_result_dir = str(paths.get_result_dir(run_id)) if run_id else str(paths.result_root)
     flow_evaluator = None
 
-    from rules.rule_base import RuleRegistry
     from rules.flow_recorder import FlowEventRecorder
+    from rules.rule_base import RuleRegistry
 
     registry = RuleRegistry()
     registry.discover(config_dict)
@@ -475,9 +461,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             )
             redis_client.flushdb()
             redis_client.close()
-            logger.info(
-                "已执行 r.flushdb() 彻底清空 Redis，准备新一轮全新推理"
-            )
+            logger.info("已执行 r.flushdb() 彻底清空 Redis，准备新一轮全新推理")
         except Exception as e:
             logger.error(f"清理 Redis 失败: {e}")
 
@@ -499,12 +483,8 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             flow_evaluator.reset()
             flow_evaluator.set_result_dir(active_result_dir)
 
-        front_video = config_dict.get("videos", {}).get(
-            "front"
-        ) or config_dict.get("video_path")
-        pop_video = config_dict.get("videos", {}).get(
-            "pop"
-        ) or config_dict.get("video_path")
+        front_video = config_dict.get("videos", {}).get("front") or config_dict.get("video_path")
+        pop_video = config_dict.get("videos", {}).get("pop") or config_dict.get("video_path")
 
         if config_dict.get("modules", {}).get("voice"):
             proc = multiprocessing.Process(
@@ -537,10 +517,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             active_worker_processes.append(("behavior", proc))
 
         identity_cfg = config_dict.get("identity", {}) or {}
-        if (
-            config_dict.get("modules", {}).get("identity")
-            and not identity_cfg.get("embedded", False)
-        ):
+        if config_dict.get("modules", {}).get("identity") and not identity_cfg.get("embedded", False):
             proc = multiprocessing.Process(
                 target=run_identity_process,
                 args=(config_dict, paths_dict, front_video, active_run_id),
@@ -609,11 +586,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         """
         inference_sync.push_display(event_type, data)
 
-    os.environ["_EVAL_GPU"] = str(
-        config_dict.get("gpu_map", {}).get(
-            "evaluation", config_dict.get("gpu_default", "1")
-        )
-    )
+    os.environ["_EVAL_GPU"] = str(config_dict.get("gpu_map", {}).get("evaluation", config_dict.get("gpu_default", "1")))
     if config_dict.get("modules", {}).get("evaluation", True):
         from evaluation.flow_evaluation_manager import FlowEvaluationManager
 
@@ -624,21 +597,12 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             model_path=config_dict.get("evaluation", {}).get("model_path"),
             sync_fn=push_sync,
             direct_fn=push_direct,
-            get_playback_sec_fn=lambda: (
-                app.state.ws_handler.get_playback_sec()
-                if app.state.ws_handler
-                else 0.0
-            ),
+            get_playback_sec_fn=lambda: app.state.ws_handler.get_playback_sec() if app.state.ws_handler else 0.0,
         )
-        logger.info(
-            f"FlowEvaluationManager 已创建, 结果目录: {flow_result_dir}"
-        )
+        logger.info(f"FlowEvaluationManager 已创建, 结果目录: {flow_result_dir}")
     else:
         flow_evaluator = None
-        logger.info(
-            "大模型评估已禁用(modules.evaluation=false), "
-            "跳过 FlowEvaluationManager 创建"
-        )
+        logger.info("大模型评估已禁用(modules.evaluation=false), 跳过 FlowEvaluationManager 创建")
 
     def push_inference_event(event) -> None:
         """推理流推送回调.
@@ -649,9 +613,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
         Args:
             event: 对齐后的 batch 字典, 或 None / done 哨兵表示流水线结束.
         """
-        if event is None or (
-            isinstance(event, dict) and event.get("source") == "done"
-        ):
+        if event is None or (isinstance(event, dict) and event.get("source") == "done"):
             app.state.pipeline_state["status"] = "idle"
             logger.info("检测到流水线运行结束信号，已将 Web 状态置为 idle")
             if flow_result_dir:
@@ -660,18 +622,14 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
                 if flow_evaluator is not None:
                     flow_evaluator.finalize()
             except Exception as e:
-                logger.error(
-                    f"FlowEvaluationManager finalize 失败: {e}", exc_info=True
-                )
+                logger.error(f"FlowEvaluationManager finalize 失败: {e}", exc_info=True)
             try:
                 inference_sync.flush_remaining()
             except Exception as e:
                 logger.error(f"刷新剩余事件失败: {e}", exc_info=True)
             stop_pipeline_processes()
             clear_redis_state()
-            logger.info(
-                "推理流与评估流程已全部完成，GPU 推理子进程与僵尸表项已 100% 清理，Web 保持运行"
-            )
+            logger.info("推理流与评估流程已全部完成，GPU 推理子进程与僵尸表项已 100% 清理，Web 保持运行")
             if getattr(app.state, "vis_forwarder", None):
                 app.state.vis_forwarder.stop()
         app.state.ws_handler.push(event)
@@ -692,9 +650,7 @@ def run_web_process(config_dict, paths_dict, run_id=None) -> None:
             app.state.vis_forwarder.stop()
         inference_sync.stop()
         event_bus.stop()
-        logger.info(
-            f"Web 进程退出，已终止 {stopped} 个推理子进程并清理 Redis"
-        )
+        logger.info(f"Web 进程退出，已终止 {stopped} 个推理子进程并清理 Redis")
 
 
 def main() -> None:
@@ -741,8 +697,7 @@ def main() -> None:
         config_dict["redis_db"] = args.redis_db
         REDIS_DB = args.redis_db
     logger.info(
-        f"Web 端口: {config_dict.get('app', {}).get('port', 5002)}, "
-        f"Redis: {REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+        f"Web 端口: {config_dict.get('app', {}).get('port', 5002)}, Redis: {REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
     )
     config_dict["_log_file"] = log_file
     config_dict["video_path"] = config.video_path

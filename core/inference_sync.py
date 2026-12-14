@@ -9,17 +9,18 @@ import json
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from collections.abc import Callable
+from typing import Any, cast
 
 import redis
 
 from core.inference_stream import (
+    _SOURCE_CATEGORY,
     KEY_EVENT_STREAM,
     KEY_PROGRESS,
     KEY_SNAPSHOT,
     KEY_SOURCE_DONE,
     _fine_source,
-    _SOURCE_CATEGORY,
 )
 
 logger = logging.getLogger("core.inference_sync")
@@ -34,7 +35,7 @@ class InferenceSync:
     def __init__(
         self,
         fps: float = 30.0,
-        expected_sources: Optional[Set[str]] = None,
+        expected_sources: set[str] | None = None,
         redis_host: str = "localhost",
         redis_port: int = 6379,
         redis_db: int = 0,
@@ -59,9 +60,7 @@ class InferenceSync:
 
         from core.redis_conn import get_redis_client
 
-        self._redis = get_redis_client(
-            host=redis_host, port=redis_port, db=redis_db
-        )
+        self._redis = get_redis_client(host=redis_host, port=redis_port, db=redis_db)
         self._redis.ping()
         logger.info("InferenceSync (推理同步中间件) Redis 连接成功")
         self._subscribe_flow_events()
@@ -78,13 +77,11 @@ class InferenceSync:
             self._source_done_key,
         )
 
-        self._push_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+        self._push_callback: Callable[[dict[str, Any] | None], None] | None = None
 
-        self._expected_sources: Set[str] = (
-            expected_sources if expected_sources is not None else set()
-        )
+        self._expected_sources: set[str] = expected_sources if expected_sources is not None else set()
 
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._running = False
         self._event_counter = 0
@@ -95,9 +92,7 @@ class InferenceSync:
         self._last_progress_ts: float = time.time()
         self._last_progress_sec: float = 0.0
 
-    def set_push_callback(
-        self, callback: Callable[[Dict[str, Any]], None]
-    ) -> None:
+    def set_push_callback(self, callback: Callable[[dict[str, Any] | None], None]) -> None:
         """设置推送回调函数.
 
         Args:
@@ -114,9 +109,7 @@ class InferenceSync:
                 self._event_stream_key,
                 self._source_done_key,
             )
-            logger.info(
-                "InferenceSync 已清理 Redis 推理流相关 key（含 source_done）"
-            )
+            logger.info("InferenceSync 已清理 Redis 推理流相关 key（含 source_done）")
         except Exception as e:
             logger.error(f"InferenceSync 重置 Redis 失败: {e}")
 
@@ -136,9 +129,7 @@ class InferenceSync:
         self._stop_event.clear()
         self._running = True
 
-        self._thread = threading.Thread(
-            target=self._aggregation_loop, daemon=True
-        )
+        self._thread = threading.Thread(target=self._aggregation_loop, daemon=True)
         self._thread.start()
         logger.info("InferenceSync 线程启动")
 
@@ -161,7 +152,7 @@ class InferenceSync:
             except Exception as e:
                 logger.warning(f"推送 done 哨兵回调失败: {e}")
 
-    def push_display(self, event_type: str, data: Dict[str, Any]) -> None:
+    def push_display(self, event_type: str, data: dict[str, Any]) -> None:
         """同步器推送单事件到前端.
 
         所有事件统一写入 Redis Stream, 由对齐循环按 global_sec 推送.
@@ -173,9 +164,7 @@ class InferenceSync:
             data: 事件载荷, 必须含 "localSec", 否则丢弃.
         """
         if "localSec" not in data:
-            logger.error(
-                f"推送事件 '{event_type}' 缺少 localSec 字段，无法对齐，已丢弃"
-            )
+            logger.error(f"推送事件 '{event_type}' 缺少 localSec 字段，无法对齐，已丢弃")
             return
         try:
             event = {"source": event_type, **data}
@@ -188,9 +177,7 @@ class InferenceSync:
                     "payload": json.dumps(event, ensure_ascii=False),
                 },
             )
-            logger.debug(
-                f"事件写入Stream: {event_type}, localSec={event['localSec']}"
-            )
+            logger.debug(f"事件写入Stream: {event_type}, localSec={event['localSec']}")
         except Exception as e:
             logger.error(f"同步器写入事件失败: {event_type}, {e}")
 
@@ -243,27 +230,25 @@ class InferenceSync:
             return
         from core.event_bus import EventTopic
 
-        self._event_bus.subscribe(
-            EventTopic.FLOW_STARTED, self._on_flow_started
-        )
+        self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
         self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
-        logger.info(
-            "InferenceSync 已订阅 FLOW_STARTED/FLOW_ENDED "
-            "→ flow_start/flow_end 推送"
-        )
+        logger.info("InferenceSync 已订阅 FLOW_STARTED/FLOW_ENDED → flow_start/flow_end 推送")
 
     def flush_remaining(self) -> None:
         """强制刷新 Stream 中所有剩余事件到前端(done 信号推送前调用, 确保评估结果不丢)."""
         self._flush_remaining_events()
 
-    def _get_done_sources(self) -> Set[str]:
+    def _get_done_sources(self) -> set[str]:
         """读取已上报结束信号的 source 集合.
 
         Returns:
             结束信号 Hash 的字段名集合.
         """
         try:
-            return set(self._redis.hgetall(self._source_done_key).keys())
+            return {
+                field.decode() if isinstance(field, bytes) else field
+                for field in self._redis.hgetall(self._source_done_key).keys()
+            }
         except Exception as e:
             logger.error(f"读取 source_done 失败: {e}")
             return set()
@@ -291,9 +276,10 @@ class InferenceSync:
 
             relevant = {}
             for source, value in all_progress.items():
-                if source in done_sources:
+                source_name = source.decode() if isinstance(source, bytes) else source
+                if source_name in done_sources:
                     continue
-                fine_source = _fine_source(source)
+                fine_source = _fine_source(source_name)
                 category = _SOURCE_CATEGORY.get(fine_source, fine_source)
                 if (
                     self._expected_sources
@@ -307,7 +293,7 @@ class InferenceSync:
                     continue
                 if self.total_sec > 0 and local_sec >= self.total_sec - 1.5:
                     continue
-                relevant[source] = local_sec
+                relevant[source_name] = local_sec
 
             if not relevant:
                 return float("inf")
@@ -317,7 +303,7 @@ class InferenceSync:
             logger.error(f"计算全局时钟失败: {e}")
             return float("inf")
 
-    def _get_module_snapshots(self) -> Dict[str, Dict[str, Any]]:
+    def _get_module_snapshots(self) -> dict[str, dict[str, Any]]:
         """获取所有模块的快照.
 
         Returns:
@@ -326,7 +312,7 @@ class InferenceSync:
         try:
             snapshots = self._redis.hgetall(self._snapshot_key)
             return {
-                module_name: json.loads(raw)
+                (module_name.decode() if isinstance(module_name, bytes) else module_name): json.loads(raw)
                 for module_name, raw in snapshots.items()
             }
         except Exception as e:
@@ -340,13 +326,9 @@ class InferenceSync:
         self._last_stream_id = "0-0"
         self._pending_events = []
         try:
-            self._redis.delete(
-                self._progress_key, self._snapshot_key, self._source_done_key
-            )
+            self._redis.delete(self._progress_key, self._snapshot_key, self._source_done_key)
         except redis.RedisError as e:
-            logger.warning(
-                f"_reset_cycle 清理 Redis key 失败（不影响下一轮）: {e}"
-            )
+            logger.warning(f"_reset_cycle 清理 Redis key 失败（不影响下一轮）: {e}")
         self._last_progress_ts = time.time()
         self._last_progress_sec = 0.0
         logger.info("InferenceSync 已重置本轮状态，等待下一次推理触发")
@@ -359,13 +341,9 @@ class InferenceSync:
         Returns:
             触发死锁兜底返回 True.
         """
-        return (
-            time.time() - self._last_progress_ts > INFERENCE_DEADLOCK_TIMEOUT
-        )
+        return time.time() - self._last_progress_ts > INFERENCE_DEADLOCK_TIMEOUT
 
-    def _read_stream_entries(
-        self, count: Optional[int] = None
-    ) -> List[Tuple[str, Dict[str, Any]]]:
+    def _read_stream_entries(self, count: int | None = None) -> list[tuple[str, dict[str, Any]]]:
         """从 Redis Stream 读取事件条目，自动处理 last_stream_id 跳过.
 
         Args:
@@ -375,23 +353,21 @@ class InferenceSync:
             条目列表，每项为 (entry_id, fields) 二元组.
         """
         if self._last_stream_id == "0-0":
-            entries = self._redis.xrange(
-                self._event_stream_key, min="-", max="+", count=count
-            )
+            raw_entries = self._redis.xrange(self._event_stream_key, min="-", max="+", count=count)
         else:
-            entries = self._redis.xrange(
+            raw_entries = self._redis.xrange(
                 self._event_stream_key,
                 min=self._last_stream_id,
                 max="+",
                 count=count,
             )
-            if entries and entries[0][0] == self._last_stream_id:
-                entries = entries[1:]
-        return entries
+            if raw_entries and raw_entries[0][0] == self._last_stream_id:
+                raw_entries = raw_entries[1:]
+        return cast(list[tuple[str, dict[str, Any]]], raw_entries or [])
 
     def _parse_stream_entries(
-        self, entries: List[Tuple[str, Dict[str, Any]]]
-    ) -> Tuple[List[Tuple[float, Dict[str, Any], str]], List[str]]:
+        self, entries: list[tuple[str, dict[str, Any]]]
+    ) -> tuple[list[tuple[float, dict[str, Any], str]], list[str]]:
         """解析 Stream 条目为 (local_sec, event, entry_id) 三元组.
 
         Args:
@@ -400,8 +376,8 @@ class InferenceSync:
         Returns:
             (已解析的事件三元组列表, 待删除的 entry_id 列表).
         """
-        events: List[Tuple[float, Dict[str, Any], str]] = []
-        ids_to_delete: List[str] = []
+        events: list[tuple[float, dict[str, Any], str]] = []
+        ids_to_delete: list[str] = []
         for entry_id, fields in entries:
             try:
                 event = json.loads(fields["payload"])
@@ -412,9 +388,7 @@ class InferenceSync:
                 ids_to_delete.append(entry_id)
         return events, ids_to_delete
 
-    def _build_batch(
-        self, events: List[Dict[str, Any]], global_sec: float
-    ) -> Dict[str, Any]:
+    def _build_batch(self, events: list[dict[str, Any]], global_sec: float) -> dict[str, Any]:
         """把事件列表聚合成前端 batch（视频去重、最后帧补全）.
 
         携带 sourceTimes: 各视角整体进度(秒), 供前端按视角算实时速度取 min 决定播放倍率.
@@ -431,7 +405,7 @@ class InferenceSync:
             前端 batch 字典, 含 globalSec / totalDuration / sourceTimes
             与各 source 事件组.
         """
-        batch = {"globalSec": global_sec, "totalDuration": self.total_sec}
+        batch: dict[str, Any] = {"globalSec": global_sec, "totalDuration": self.total_sec}
         try:
             all_progress = self._redis.hgetall(self._progress_key)
             view_secs = {}
@@ -440,7 +414,8 @@ class InferenceSync:
                     local_sec = float(value)
                 except (ValueError, TypeError):
                     continue
-                fine = _fine_source(field)
+                field_name = field.decode() if isinstance(field, bytes) else field
+                fine = _fine_source(field_name)
                 if fine in ("tracking", "gaze", "video_front"):
                     if local_sec > view_secs.get("front", -1):
                         view_secs["front"] = local_sec
@@ -464,7 +439,7 @@ class InferenceSync:
 
         return batch
 
-    def _push_event(self, event: Dict[str, Any]) -> None:
+    def _push_event(self, event: dict[str, Any]) -> None:
         """执行实际的回调推送.
 
         Args:
@@ -510,9 +485,7 @@ class InferenceSync:
             return
 
         if self._is_deadlocked():
-            logger.warning(
-                f"推理死锁兜底触发（{INFERENCE_DEADLOCK_TIMEOUT:.0f}s 无推进），强制收尾推送 done"
-            )
+            logger.warning(f"推理死锁兜底触发（{INFERENCE_DEADLOCK_TIMEOUT:.0f}s 无推进），强制收尾推送 done")
             self._finish_cycle(effective_sec)
 
     def _finish_cycle(self, global_sec: float) -> None:
@@ -521,9 +494,7 @@ class InferenceSync:
         Args:
             global_sec: 收尾时的全局时钟(秒)，为 float("inf") 时跳过最后一帧推送.
         """
-        logger.info(
-            "所有 expected source 已上报结束信号，本轮推理完成，刷新剩余事件并推送 done"
-        )
+        logger.info("所有 expected source 已上报结束信号，本轮推理完成，刷新剩余事件并推送 done")
         if global_sec != float("inf"):
             self._push_events_up_to(global_sec)
         self._flush_remaining_events()
@@ -543,17 +514,13 @@ class InferenceSync:
             self._last_stream_id = entries[-1][0]
 
             parsed, ids_to_delete = self._parse_stream_entries(entries)
-            ready, pending, more_ids = self._classify_events(
-                parsed, global_sec
-            )
+            ready, pending, more_ids = self._classify_events(parsed, global_sec)
             ids_to_delete.extend(more_ids)
             self._pending_events = pending
             self._delete_entries(ids_to_delete)
             if self._event_counter % 20 == 0:
                 try:
-                    self._redis.xtrim(
-                        self._event_stream_key, maxlen=200000, approximate=True
-                    )
+                    self._redis.xtrim(self._event_stream_key, maxlen=200000, approximate=True)
                 except Exception:
                     pass
 
@@ -565,12 +532,12 @@ class InferenceSync:
 
     def _classify_events(
         self,
-        parsed: List[Tuple[float, Dict[str, Any], str]],
+        parsed: list[tuple[float, dict[str, Any], str]],
         global_sec: float,
-    ) -> Tuple[
-        List[Dict[str, Any]],
-        List[Tuple[float, Dict[str, Any], Optional[str]]],
-        List[str],
+    ) -> tuple[
+        list[dict[str, Any]],
+        list[tuple[float, dict[str, Any], str | None]],
+        list[str],
     ]:
         """将 pending 事件与解析后的事件合并排序，按 global_sec 切分.
 
@@ -588,9 +555,9 @@ class InferenceSync:
         all_events.sort(key=lambda item: item[0])
         self._pending_events = []
 
-        ready: List[Dict[str, Any]] = []
-        pending: List[Tuple[float, Dict[str, Any], Optional[str]]] = []
-        ids_to_delete: List[str] = []
+        ready: list[dict[str, Any]] = []
+        pending: list[tuple[float, dict[str, Any], str | None]] = []
+        ids_to_delete: list[str] = []
 
         for local_sec, event, entry_id in all_events:
             if local_sec <= global_sec:
@@ -615,15 +582,11 @@ class InferenceSync:
             if not events:
                 return
             events.sort(key=lambda event: float(event.get("localSec", 0)))
-            self._push_event(
-                self._build_batch(events, self._pushed_global_sec)
-            )
+            self._push_event(self._build_batch(events, self._pushed_global_sec))
         except Exception as e:
             logger.error(f"清理剩余事件失败: {e}")
 
-    def _extract_events_with_context(
-        self, entries: List[Tuple[str, Dict[str, Any]]]
-    ) -> List[Dict[str, Any]]:
+    def _extract_events_with_context(self, entries: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
         """解析 Stream 条目并注入当前上下文快照.
 
         Args:
@@ -633,7 +596,7 @@ class InferenceSync:
             已注入 "context" 字段的事件列表; 载荷无法解析的条目跳过.
         """
         snapshots = self._get_module_snapshots()
-        events: List[Dict[str, Any]] = []
+        events: list[dict[str, Any]] = []
         for _, fields in entries:
             try:
                 event = json.loads(fields["payload"])
@@ -643,7 +606,7 @@ class InferenceSync:
                 continue
         return events
 
-    def _delete_entries(self, ids_to_delete: List[str]) -> None:
+    def _delete_entries(self, ids_to_delete: list[str]) -> None:
         """批量删除已消费 Stream 条目.
 
         Args:

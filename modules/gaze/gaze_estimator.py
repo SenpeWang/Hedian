@@ -5,7 +5,6 @@
 
 import logging
 import os
-from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -24,7 +23,7 @@ class GazeEstimator:
     def __init__(
         self,
         model_path: str,
-        providers: Optional[List[str]] = None,
+        providers: list[str] | None = None,
     ) -> None:
         """初始化注视推断器.
 
@@ -46,13 +45,9 @@ class GazeEstimator:
         session_options = onnxruntime.SessionOptions()
         session_options.log_severity_level = 3
 
-        logger.info(
-            f"加载注视推断模型: {os.path.basename(model_path)} (provider: {providers})"
-        )
+        logger.info(f"加载注视推断模型: {os.path.basename(model_path)} (provider: {providers})")
 
-        self._session = onnxruntime.InferenceSession(
-            model_path, sess_options=session_options, providers=providers
-        )
+        self._session = onnxruntime.InferenceSession(model_path, sess_options=session_options, providers=providers)
         if "CUDAExecutionProvider" not in self._session.get_providers():
             raise RuntimeError(
                 f"Gazelle 模型 CUDAExecutionProvider 未生效 "
@@ -62,26 +57,16 @@ class GazeEstimator:
         self._input_names = [i.name for i in self._session.get_inputs()]
         self._output_names = [o.name for o in self._session.get_outputs()]
 
-        self._heatmap_idx = (
-            self._output_names.index("heatmap")
-            if "heatmap" in self._output_names
-            else 0
-        )
-        self._in_out_score_idx = (
-            self._output_names.index("inout")
-            if "inout" in self._output_names
-            else None
-        )
+        self._heatmap_idx = self._output_names.index("heatmap") if "heatmap" in self._output_names else 0
+        self._in_out_score_idx = self._output_names.index("inout") if "inout" in self._output_names else None
 
-        logger.info(
-            f"注视推断模型加载完成, 输入: {self._input_names}, 输出: {self._output_names}"
-        )
+        logger.info(f"注视推断模型加载完成, 输入: {self._input_names}, 输出: {self._output_names}")
 
     def predict(
         self,
         image: np.ndarray,
-        head_boxes: List[HeadBox],
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], List[HeadBox]]:
+        head_boxes: list[HeadBox],
+    ) -> tuple[np.ndarray | None, np.ndarray | None, list[HeadBox]]:
         """推断注视方向.
 
         Args:
@@ -129,10 +114,6 @@ class GazeEstimator:
         outputs = self._session.run(self._output_names, feed)
 
         heatmaps = outputs[self._heatmap_idx]
-        in_out_scores = (
-            outputs[self._in_out_score_idx]
-            if self._in_out_score_idx is not None
-            else None
-        )
+        in_out_scores = outputs[self._in_out_score_idx] if self._in_out_score_idx is not None else None
 
         return heatmaps, in_out_scores, valid_boxes

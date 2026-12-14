@@ -5,14 +5,14 @@
 
 import logging
 import threading
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import cv2
 import numpy as np
 
 from core.path_manager import PathConfig
-
 from modules.gaze.gaze_attention import GazeAttentionChecker, GazePoint
 from modules.gaze.gaze_estimator import GazeEstimator
 from modules.gaze.head_detector import HeadDetector
@@ -46,11 +46,11 @@ class GazeModule:
         head_model_path: str,
         gaze_model_path: str,
         roi_json_path: str,
-        config: Optional[Dict[str, Any]] = None,
-        inference_fn: Optional[Callable] = None,
-        event_bus: Optional[Any] = None,
-        progress_fn: Optional[Callable] = None,
-        paths: Optional[PathConfig] = None,
+        config: dict[str, Any] | None = None,
+        inference_fn: Callable | None = None,
+        event_bus: Any | None = None,
+        progress_fn: Callable | None = None,
+        paths: PathConfig | None = None,
     ) -> None:
         """初始化凝视模块.
 
@@ -75,12 +75,8 @@ class GazeModule:
         if self._event_bus is not None:
             from core.event_bus import EventTopic
 
-            self._event_bus.subscribe(
-                EventTopic.FLOW_STARTED, self._on_flow_started
-            )
-            self._event_bus.subscribe(
-                EventTopic.FLOW_ENDED, self._on_flow_ended
-            )
+            self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
+            self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
             logger.info("GazeModule 已订阅 FLOW_STARTED/FLOW_ENDED 事件")
 
         self._head_detector = HeadDetector(
@@ -100,18 +96,16 @@ class GazeModule:
 
         self._inference_fn = inference_fn
 
-        self._cached_results: List[Dict[str, Any]] = []
+        self._cached_results: list[dict[str, Any]] = []
         self._cached_has_heads = False
         self._cached_any_in_roi = False
-        self._gaze_interval = (
-            int(config.get("gaze_interval", 10)) if config else 10
-        )
+        self._gaze_interval = int(config.get("gaze_interval", 10)) if config else 10
 
-        self._gaze_away_start_timestamp: Optional[float] = None
+        self._gaze_away_start_timestamp: float | None = None
         self._alerting = False
         self._gaze_away_threshold = 60.0
 
-        self._events: List[Dict[str, Any]] = []
+        self._events: list[dict[str, Any]] = []
         self._latest_timestamp = 0.0
 
         self._attention_checker = GazeAttentionChecker(
@@ -120,15 +114,11 @@ class GazeModule:
         )
         self._attention_window_start = 0.0
         self._info_notice_start_timestamp = 0.0
-        self._notice_attention_buffer: List[GazePoint] = []
-        self._run_id = (
-            getattr(paths, "current_run_id", "default") if paths else "default"
-        )
+        self._notice_attention_buffer: list[GazePoint] = []
+        self._run_id = getattr(paths, "current_run_id", "default") if paths else "default"
 
-        self._gaze_executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="gaze"
-        )
-        self._gaze_future: Optional[Future[Any]] = None
+        self._gaze_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gaze")
+        self._gaze_future: Future[Any] | None = None
         self._gaze_lock = threading.Lock()
         self._last_gaze_timestamp = 0.0
 
@@ -160,9 +150,7 @@ class GazeModule:
         self._draw_head_zones(annotated_frame)
 
         if frame_count % self._gaze_interval == 0:
-            self._try_submit_async_gaze(
-                frame, frame_width, frame_height, timestamp
-            )
+            self._try_submit_async_gaze(frame, frame_width, frame_height, timestamp)
 
         self._try_collect_async_result()
 
@@ -229,9 +217,7 @@ class GazeModule:
             timestamp: 帧对应的视频时间戳(秒).
         """
         try:
-            self._run_gaze_detection(
-                frame, frame_width, frame_height, timestamp
-            )
+            self._run_gaze_detection(frame, frame_width, frame_height, timestamp)
         except Exception as error:
             logger.warning(f"凝视检测异常: {error}", exc_info=True)
 
@@ -253,32 +239,22 @@ class GazeModule:
         all_heads = self._head_detector.detect(frame)
         heads = self._roi_classifier.filter_heads_by_zone(all_heads)
 
-        new_results: List[Dict[str, Any]] = []
+        new_results: list[dict[str, Any]] = []
         new_has_heads = bool(heads)
         new_any_in_roi = False
 
         if heads:
-            heatmaps, in_out_scores, valid_boxes = (
-                self._gaze_estimator.predict(frame, heads)
-            )
+            heatmaps, in_out_scores, valid_boxes = self._gaze_estimator.predict(frame, heads)
             if heatmaps is not None and valid_boxes:
                 for index, bbox in enumerate(valid_boxes):
                     heatmap = heatmaps[index]
                     if heatmap.ndim == 3:
                         heatmap = heatmap[0]
-                    in_out_score = (
-                        float(in_out_scores[index])
-                        if in_out_scores is not None
-                        else 1.0
-                    )
-                    gaze_point = self._roi_classifier.extract_gaze_point(
-                        heatmap, frame_width, frame_height
-                    )
+                    in_out_score = float(in_out_scores[index]) if in_out_scores is not None else 1.0
+                    gaze_point = self._roi_classifier.extract_gaze_point(heatmap, frame_width, frame_height)
                     if gaze_point is None:
                         continue
-                    status, roi_label = self._roi_classifier.classify_gaze(
-                        in_out_score, gaze_point
-                    )
+                    status, roi_label = self._roi_classifier.classify_gaze(in_out_score, gaze_point)
                     if status == "IN_ROI":
                         new_any_in_roi = True
                     new_results.append(
@@ -298,11 +274,7 @@ class GazeModule:
 
         if self._inference_fn:
             away_duration = 0.0
-            if (
-                new_has_heads
-                and not new_any_in_roi
-                and self._gaze_away_start_timestamp is not None
-            ):
+            if new_has_heads and not new_any_in_roi and self._gaze_away_start_timestamp is not None:
                 away_duration = timestamp - self._gaze_away_start_timestamp
             self._inference_fn(
                 "gaze",
@@ -332,10 +304,7 @@ class GazeModule:
             if self._gaze_away_start_timestamp is None:
                 self._gaze_away_start_timestamp = timestamp
             away_duration = timestamp - self._gaze_away_start_timestamp
-            if (
-                away_duration >= self._gaze_away_threshold
-                and not self._alerting
-            ):
+            if away_duration >= self._gaze_away_threshold and not self._alerting:
                 self._alerting = True
                 if self._inference_fn:
                     self._inference_fn(
@@ -364,16 +333,10 @@ class GazeModule:
                         },
                         timestamp=timestamp,
                     )
-                logger.warning(
-                    f"凝视告警: 无人注视盘台 {away_duration:.1f}秒 @{timestamp:.1f}s"
-                )
+                logger.warning(f"凝视告警: 无人注视盘台 {away_duration:.1f}秒 @{timestamp:.1f}s")
         else:
             if self._alerting:
-                duration = (
-                    timestamp - self._gaze_away_start_timestamp
-                    if self._gaze_away_start_timestamp
-                    else 0.0
-                )
+                duration = timestamp - self._gaze_away_start_timestamp if self._gaze_away_start_timestamp else 0.0
                 self._events.append(
                     {
                         "localSec": round(self._gaze_away_start_timestamp, 2),
@@ -381,9 +344,7 @@ class GazeModule:
                     }
                 )
                 if self._storage:
-                    self._storage.save_key_moments(
-                        self._run_id, self.get_events()
-                    )
+                    self._storage.save_key_moments(self._run_id, self.get_events())
                 if self._inference_fn:
                     self._inference_fn(
                         "gaze",
@@ -418,16 +379,12 @@ class GazeModule:
             event: 事件信封；载荷位于 data 键。
         """
         payload = event.get("data", {})
-        timestamp = payload.get(
-            "localSec", event.get("ts", self._latest_timestamp)
-        )
+        timestamp = payload.get("localSec", event.get("ts", self._latest_timestamp))
         if payload.get("flow_type") == "info_notice":
             self._info_notice_start_timestamp = timestamp
             self._info_notice_active = True
             self._notice_attention_buffer = []
-            logger.info(
-                f"GazeModule: 收到信息通报触发，开启 10 秒关注度检测窗口 @{timestamp:.1f}s"
-            )
+            logger.info(f"GazeModule: 收到信息通报触发，开启 10 秒关注度检测窗口 @{timestamp:.1f}s")
 
     def _on_flow_ended(self, event: dict) -> None:
         """流程结束事件回调：信息通报流程结束时，关闭 ATTENTION_RESULT 推送.
@@ -453,12 +410,8 @@ class GazeModule:
             with self._gaze_lock:
                 cached_snapshot = list(self._cached_results)
             if cached_snapshot:
-                mean_point_x = sum(
-                    result["gaze_pt"][0] for result in cached_snapshot
-                ) / len(cached_snapshot)
-                mean_point_y = sum(
-                    result["gaze_pt"][1] for result in cached_snapshot
-                ) / len(cached_snapshot)
+                mean_point_x = sum(result["gaze_pt"][0] for result in cached_snapshot) / len(cached_snapshot)
+                mean_point_y = sum(result["gaze_pt"][1] for result in cached_snapshot) / len(cached_snapshot)
                 self._notice_attention_buffer.append(
                     GazePoint(
                         timestamp_ms=timestamp * 1000.0,
@@ -469,9 +422,7 @@ class GazeModule:
         else:
             has_turned = False
             if self._notice_attention_buffer:
-                attention_result = self._attention_checker.evaluate(
-                    self._notice_attention_buffer
-                )
+                attention_result = self._attention_checker.evaluate(self._notice_attention_buffer)
                 has_turned = attention_result.has_turned
 
             key_moment = "已给予关注" if has_turned else "没有给予关注"
@@ -496,10 +447,7 @@ class GazeModule:
                     timestamp=timestamp,
                 )
 
-            logger.info(
-                f"GazeModule: 信息通报 10S 关注度评估完成 @{timestamp:.1f}s "
-                f"结果='{key_moment}'"
-            )
+            logger.info(f"GazeModule: 信息通报 10S 关注度评估完成 @{timestamp:.1f}s 结果='{key_moment}'")
             self._info_notice_active = False
             self._notice_attention_buffer = []
 
@@ -527,9 +475,7 @@ class GazeModule:
                 (0, 200, 255),
                 2,
             )
-        cv2.addWeighted(
-            overlay, 0.25, annotated_frame, 0.75, 0, annotated_frame
-        )
+        cv2.addWeighted(overlay, 0.25, annotated_frame, 0.75, 0, annotated_frame)
 
     def _draw_head_zones(self, annotated_frame: np.ndarray) -> None:
         """在帧上绘制头部区域多边形.
@@ -540,7 +486,7 @@ class GazeModule:
         zones = self._roi_classifier._head_zones
         if not zones:
             return
-        for label, contour in zones:
+        for _label, contour in zones:
             vertices = contour.astype(np.int32).reshape(-1, 2)
             for line_index in range(len(vertices)):
                 if line_index % 2 == 0:
@@ -581,7 +527,7 @@ class GazeModule:
             cv2.circle(annotated_frame, (gaze_x, gaze_y), 4, color, -1)
             cv2.circle(annotated_frame, (gaze_x, gaze_y), 6, color, 2)
 
-    def get_events(self) -> List[Dict[str, Any]]:
+    def get_events(self) -> list[dict[str, Any]]:
         """获取关键事件列表.
 
         Returns:

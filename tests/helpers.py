@@ -8,7 +8,8 @@ import threading
 import time
 import types
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Tuple
+from collections.abc import Callable
+from typing import Any
 
 
 def ensure_redis_stub() -> None:
@@ -112,8 +113,8 @@ class FakeWebSocket:
     def __init__(self) -> None:
         """初始化接收缓冲区与同步条件变量."""
         self.accepted: bool = False
-        self.sent_texts: List[str] = []
-        self.sent_bytes: List[bytes] = []
+        self.sent_texts: list[str] = []
+        self.sent_bytes: list[bytes] = []
         self._cond = threading.Condition()
 
     async def accept(self) -> None:
@@ -132,9 +133,7 @@ class FakeWebSocket:
             self.sent_bytes.append(bytes(data))
             self._cond.notify_all()
 
-    def wait_for(
-        self, predicate: Callable[[], bool], timeout: float = 3.0
-    ) -> bool:
+    def wait_for(self, predicate: Callable[[], bool], timeout: float = 3.0) -> bool:
         """等待推送缓冲满足给定条件.
 
         Args:
@@ -161,9 +160,7 @@ class AsyncLoopRunner:
         """初始化后台事件循环状态."""
         self.loop = asyncio.new_event_loop()
         self._ready = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run_loop, daemon=True, name="test_asyncio_loop"
-        )
+        self._thread = threading.Thread(target=self._run_loop, daemon=True, name="test_asyncio_loop")
         self._closed = False
 
     def _run_loop(self) -> None:
@@ -172,7 +169,7 @@ class AsyncLoopRunner:
         self.loop.call_soon(self._ready.set)
         self.loop.run_forever()
 
-    def __enter__(self) -> "AsyncLoopRunner":
+    def __enter__(self) -> AsyncLoopRunner:
         """启动后台事件循环线程并等待就绪."""
         self._thread.start()
         self._ready.wait(timeout=3.0)
@@ -213,12 +210,10 @@ class FakeEventBus:
 
     def __init__(self) -> None:
         """初始化订阅表与历史发布列表."""
-        self.subscribers: Dict[str, List[Callable[[Dict[str, Any]], None]]] = defaultdict(list)
-        self.published: List[Dict[str, Any]] = []
+        self.subscribers: dict[str, list[Callable[[dict[str, Any]], None]]] = defaultdict(list)
+        self.published: list[dict[str, Any]] = []
 
-    def subscribe(
-        self, msg_type: str, callback: Callable[[Dict[str, Any]], None]
-    ) -> None:
+    def subscribe(self, msg_type: str, callback: Callable[[dict[str, Any]], None]) -> None:
         """注册事件回调.
 
         Args:
@@ -230,7 +225,7 @@ class FakeEventBus:
     def publish(
         self,
         msg_type: str,
-        data: Dict[str, Any],
+        data: dict[str, Any],
         timestamp: float = 0.0,
     ) -> None:
         """同步分发事件并记录历史.
@@ -249,23 +244,23 @@ class FakeEventBus:
 class _FakePipeline:
     """FakeRedis 事务管道."""
 
-    def __init__(self, store: "FakeRedis") -> None:
+    def __init__(self, store: FakeRedis) -> None:
         self._store = store
-        self._ops: List[Tuple[str, Tuple[Any, ...]]] = []
+        self._ops: list[tuple[str, tuple[Any, ...]]] = []
 
-    def hset(self, key: str, field: str, value: str) -> "_FakePipeline":
+    def hset(self, key: str, field: str, value: str) -> _FakePipeline:
         """缓冲一条 HSET 操作."""
         self._ops.append(("hset", (key, field, value)))
         return self
 
-    def xdel(self, key: str, *entry_ids: str) -> "_FakePipeline":
+    def xdel(self, key: str, *entry_ids: str) -> _FakePipeline:
         """缓冲一条 XDEL 操作."""
         self._ops.append(("xdel", (key, *entry_ids)))
         return self
 
-    def execute(self) -> List[int]:
+    def execute(self) -> list[int]:
         """批量提交所有缓冲的管道操作."""
-        results: List[int] = []
+        results: list[int] = []
         for op_name, op_args in self._ops:
             if op_name == "hset":
                 results.append(self._store.hset(*op_args))
@@ -280,15 +275,13 @@ class FakeRedis:
     def __init__(self, decode_responses: bool = True) -> None:
         """初始化哈希表、流存储与消费组游标."""
         self._decode_responses = decode_responses
-        self.connection_pool = types.SimpleNamespace(
-            connection_kwargs={"db": 0}
-        )
-        self.hashes: Dict[str, Dict[str, str]] = defaultdict(dict)
-        self.streams: Dict[str, List[Tuple[str, Dict[Any, Any]]]] = defaultdict(list)
+        self.connection_pool = types.SimpleNamespace(connection_kwargs={"db": 0})
+        self.hashes: dict[str, dict[str, str]] = defaultdict(dict)
+        self.streams: dict[str, list[tuple[str, dict[Any, Any]]]] = defaultdict(list)
         self._seq = 0
         self._cond = threading.Condition()
-        self._groups: Dict[Tuple[str, str], int] = {}
-        self._acked: Dict[Tuple[str, str], List[str]] = defaultdict(list)
+        self._groups: dict[tuple[str, str], int] = {}
+        self._acked: dict[tuple[str, str], list[str]] = defaultdict(list)
 
     @staticmethod
     def _norm_key(key: Any) -> str:
@@ -301,16 +294,11 @@ class FakeRedis:
         raw = entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
         return int(raw.split("-", 1)[0])
 
-    def _format_entry(
-        self, entry_id: str, fields: Dict[Any, Any]
-    ) -> Tuple[Any, Dict[Any, Any]]:
+    def _format_entry(self, entry_id: str, fields: dict[Any, Any]) -> tuple[Any, dict[Any, Any]]:
         """按 decode_responses 设置格式化单条 Stream 返回项."""
         if self._decode_responses:
             return entry_id, dict(fields)
-        encoded_fields = {
-            (k.encode() if isinstance(k, str) else k): v
-            for k, v in fields.items()
-        }
+        encoded_fields = {(k.encode() if isinstance(k, str) else k): v for k, v in fields.items()}
         return entry_id.encode(), encoded_fields
 
     def ping(self) -> bool:
@@ -325,7 +313,7 @@ class FakeRedis:
             self.hashes[k][field] = str(value)
             return is_new
 
-    def hgetall(self, key: str) -> Dict[str, str]:
+    def hgetall(self, key: str) -> dict[str, str]:
         """读取哈希全部字段."""
         k = self._norm_key(key)
         with self._cond:
@@ -346,7 +334,7 @@ class FakeRedis:
     def xadd(
         self,
         key: str,
-        fields: Dict[Any, Any],
+        fields: dict[Any, Any],
         maxlen: int | None = None,
         approximate: bool = True,
     ) -> Any:
@@ -355,10 +343,7 @@ class FakeRedis:
         stored_fields = (
             dict(fields)
             if self._decode_responses
-            else {
-                (fk.encode() if isinstance(fk, str) else fk): fv
-                for fk, fv in fields.items()
-            }
+            else {(fk.encode() if isinstance(fk, str) else fk): fv for fk, fv in fields.items()}
         )
         with self._cond:
             self._seq += 1
@@ -381,39 +366,31 @@ class FakeRedis:
         min: str = "-",
         max: str = "+",
         count: int | None = None,
-    ) -> List[Tuple[Any, Dict[Any, Any]]]:
+    ) -> list[tuple[Any, dict[Any, Any]]]:
         """按 ID 区间读取流条目."""
         k = self._norm_key(key)
         with self._cond:
             entries = list(self.streams.get(k, []))
         if min != "-":
             min_seq = self._entry_seq(min)
-            entries = [
-                (eid, fields)
-                for eid, fields in entries
-                if self._entry_seq(eid) >= min_seq
-            ]
+            entries = [(eid, fields) for eid, fields in entries if self._entry_seq(eid) >= min_seq]
         if max != "+":
             max_seq = self._entry_seq(max)
-            entries = [
-                (eid, fields)
-                for eid, fields in entries
-                if self._entry_seq(eid) <= max_seq
-            ]
+            entries = [(eid, fields) for eid, fields in entries if self._entry_seq(eid) <= max_seq]
         if count is not None:
             entries = entries[:count]
         return [self._format_entry(eid, fields) for eid, fields in entries]
 
     def xread(
         self,
-        streams: Dict[Any, Any],
+        streams: dict[Any, Any],
         count: int | None = None,
         block: int | None = None,
-    ) -> List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]]:
+    ) -> list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]]:
         """按末尾游标增量读取一个或多个 Stream."""
 
-        def _collect() -> List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]]:
-            collected: List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]] = []
+        def _collect() -> list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]]:
+            collected: list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]] = []
             for raw_key, raw_last in streams.items():
                 k = self._norm_key(raw_key)
                 last_seq = self._entry_seq(raw_last)
@@ -449,9 +426,7 @@ class FakeRedis:
         k = self._norm_key(key)
         with self._cond:
             if (k, group) in self._groups:
-                raise redis.exceptions.ResponseError(
-                    "BUSYGROUP Consumer Group name already exists"
-                )
+                raise redis.exceptions.ResponseError("BUSYGROUP Consumer Group name already exists")
             if mkstream and k not in self.streams:
                 self.streams[k] = []
             if id == "$":
@@ -465,15 +440,15 @@ class FakeRedis:
         self,
         group: str,
         consumer: str,
-        streams: Dict[Any, Any],
+        streams: dict[Any, Any],
         count: int | None = None,
         block: int | None = None,
-    ) -> List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]]:
+    ) -> list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]]:
         """从消费者组读取未消费条目并推进组游标."""
         del consumer
 
-        def _collect() -> List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]]:
-            collected: List[Tuple[Any, List[Tuple[Any, Dict[Any, Any]]]]] = []
+        def _collect() -> list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]]:
+            collected: list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]] = []
             for raw_key, raw_id in streams.items():
                 k = self._norm_key(raw_key)
                 if (k, group) not in self._groups:
@@ -482,20 +457,13 @@ class FakeRedis:
                 if str(raw_id) != ">":
                     continue
                 matched_raw = [
-                    (eid, fields)
-                    for eid, fields in self.streams.get(k, [])
-                    if self._entry_seq(eid) > cursor
+                    (eid, fields) for eid, fields in self.streams.get(k, []) if self._entry_seq(eid) > cursor
                 ]
                 if count is not None:
                     matched_raw = matched_raw[:count]
                 if matched_raw:
-                    self._groups[(k, group)] = self._entry_seq(
-                        matched_raw[-1][0]
-                    )
-                    formatted = [
-                        self._format_entry(eid, fields)
-                        for eid, fields in matched_raw
-                    ]
+                    self._groups[(k, group)] = self._entry_seq(matched_raw[-1][0])
+                    formatted = [self._format_entry(eid, fields) for eid, fields in matched_raw]
                     ret_key = k if self._decode_responses else k.encode()
                     collected.append((ret_key, formatted))
             return collected
@@ -511,33 +479,21 @@ class FakeRedis:
         """记录消费组确认的消息 ID."""
         k = self._norm_key(key)
         with self._cond:
-            self._acked[(k, group)].extend(
-                eid.decode() if isinstance(eid, bytes) else str(eid)
-                for eid in entry_ids
-            )
+            self._acked[(k, group)].extend(eid.decode() if isinstance(eid, bytes) else str(eid) for eid in entry_ids)
             return len(entry_ids)
 
     def xdel(self, key: str, *entry_ids: str) -> int:
         """删除流中指定条目 ID."""
         k = self._norm_key(key)
-        id_set = {
-            eid.decode() if isinstance(eid, bytes) else str(eid)
-            for eid in entry_ids
-        }
+        id_set = {eid.decode() if isinstance(eid, bytes) else str(eid) for eid in entry_ids}
         with self._cond:
             if k not in self.streams or not id_set:
                 return 0
             before = len(self.streams[k])
-            self.streams[k] = [
-                (eid, fields)
-                for eid, fields in self.streams[k]
-                if eid not in id_set
-            ]
+            self.streams[k] = [(eid, fields) for eid, fields in self.streams[k] if eid not in id_set]
             return before - len(self.streams[k])
 
-    def xtrim(
-        self, key: str, maxlen: int, approximate: bool = True
-    ) -> int:
+    def xtrim(self, key: str, maxlen: int, approximate: bool = True) -> int:
         """裁剪流长度至最近 maxlen 条."""
         del approximate
         k = self._norm_key(key)

@@ -17,11 +17,10 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger("module.tracker.scene")
 
-IDENTITIES: Tuple[str, ...] = ("LEADER", "ROAD1", "ROAD2")
+IDENTITIES: tuple[str, ...] = ("LEADER", "ROAD1", "ROAD2")
 
 
 @dataclass
@@ -35,13 +34,14 @@ class SceneConfig:
         image_size: 多边形归一化所依据的画面尺寸 (w, h).
         roi_path: 屏幕关注区(ROI) 文件路径; 文件不存在时为 None.
     """
-    room_id: str
-    anchors: Dict[str, Tuple[float, float]] = field(default_factory=dict)
-    polygons: Dict[str, List[List[float]]] = field(default_factory=dict)
-    image_size: Tuple[int, int] = (1920, 1080)
-    roi_path: Optional[Path] = None
 
-    def polygon_px(self, identity: str) -> Optional[List[Tuple[float, float]]]:
+    room_id: str
+    anchors: dict[str, tuple[float, float]] = field(default_factory=dict)
+    polygons: dict[str, list[list[float]]] = field(default_factory=dict)
+    image_size: tuple[int, int] = (1920, 1080)
+    roi_path: Path | None = None
+
+    def polygon_px(self, identity: str) -> list[tuple[float, float]] | None:
         """把指定身份的归一化多边形换算成像素顶点.
 
         Args:
@@ -90,9 +90,7 @@ def load_scene(config: dict, base_dir: Path) -> SceneConfig:
             scene.image_size = (int(size[0]), int(size[1]))
             room = (data.get("rooms") or {}).get(room_id)
             if room is None:
-                logger.warning(
-                    "workstations.json 中没有机室 %s, 回退到默认工位坐标", room_id
-                )
+                logger.warning("workstations.json 中没有机室 %s, 回退到默认工位坐标", room_id)
             else:
                 for identity in IDENTITIES:
                     item = room.get(identity) or {}
@@ -104,7 +102,9 @@ def load_scene(config: dict, base_dir: Path) -> SceneConfig:
                         scene.polygons[identity] = polygon
                 logger.info(
                     "机室 %s 工位已加载: anchors=%d polygons=%d",
-                    room_id, len(scene.anchors), len(scene.polygons),
+                    room_id,
+                    len(scene.anchors),
+                    len(scene.polygons),
                 )
         else:
             logger.warning("工位定义文件不存在: %s, 回退到默认工位坐标", ws_path)

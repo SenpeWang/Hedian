@@ -5,7 +5,7 @@
 
 import logging
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -21,7 +21,7 @@ class ObjectDetector:
     def __init__(
         self,
         model_path: str,
-        pose_model_path: Optional[str] = None,
+        pose_model_path: str | None = None,
         conf_threshold: float = 0.65,
         pose_confidence: float = 0.3,
         nms_threshold: float = 0.35,
@@ -56,13 +56,9 @@ class ObjectDetector:
         self.pose_model = None
         if pose_model_path and os.path.exists(pose_model_path):
             self.pose_model = YOLO(pose_model_path)
-            logger.info(
-                f"加载姿态估计模型: {os.path.basename(pose_model_path)}"
-            )
+            logger.info(f"加载姿态估计模型: {os.path.basename(pose_model_path)}")
 
-    def detect_two_thresholds(
-        self, frame: np.ndarray
-    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    def detect_two_thresholds(self, frame: np.ndarray) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """执行双阈值目标检测（专供 ByteTrack 高低分匹配阶段使用）.
 
         Args:
@@ -83,8 +79,8 @@ class ObjectDetector:
             save=False,
         )
 
-        high_detections: List[Dict[str, Any]] = []
-        low_detections: List[Dict[str, Any]] = []
+        high_detections: list[dict[str, Any]] = []
+        low_detections: list[dict[str, Any]] = []
 
         for result in results:
             boxes = result.boxes
@@ -114,7 +110,7 @@ class ObjectDetector:
 
         return high_detections, low_detections
 
-    def detect_pose(self, frame: np.ndarray) -> List[Dict[str, Any]]:
+    def detect_pose(self, frame: np.ndarray) -> list[dict[str, Any]]:
         """使用 YOLOPose 估计输入帧中所有人体骨架关键点.
 
         Args:
@@ -138,7 +134,7 @@ class ObjectDetector:
             save=False,
         )
 
-        poses: List[Dict[str, Any]] = []
+        poses: list[dict[str, Any]] = []
         for result in results:
             if result.keypoints is None:
                 continue
@@ -148,11 +144,7 @@ class ObjectDetector:
 
             for index in range(len(keypoints_data)):
                 keypoints_array = keypoints_data[index]
-                box_coords = (
-                    boxes[index].xyxy[0].cpu().numpy()
-                    if boxes is not None
-                    else [0, 0, 0, 0]
-                )
+                box_coords = boxes[index].xyxy[0].cpu().numpy() if boxes is not None else [0, 0, 0, 0]
                 center_x = (float(box_coords[0]) + float(box_coords[2])) / 2.0
                 center_y = (float(box_coords[1]) + float(box_coords[3])) / 2.0
 

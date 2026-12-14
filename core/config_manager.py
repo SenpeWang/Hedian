@@ -11,7 +11,6 @@ config.yaml 是唯一配置事实源; 本模块加载该文件并提供统一访
 import logging
 import os
 from pathlib import Path
-from typing import Optional
 
 import yaml
 
@@ -28,7 +27,7 @@ class ConfigManager:
     属性访问用 .get 链兜底, 所带默认值(如 fps=30.0)是防止 KeyError 的程序级常量.
     """
 
-    def __init__(self, config_path: Optional[str] = None) -> None:
+    def __init__(self, config_path: str | None = None) -> None:
         """加载 config.yaml.
 
         Args:
@@ -41,9 +40,7 @@ class ConfigManager:
                 self._config = yaml.safe_load(f) or {}
             logger.info(f"加载配置: {yaml_path}")
         else:
-            logger.warning(
-                f"配置文件不存在: {yaml_path}，使用空配置(程序级兜底生效)"
-            )
+            logger.warning(f"配置文件不存在: {yaml_path}，使用空配置(程序级兜底生效)")
             self._config = {}
 
     @property

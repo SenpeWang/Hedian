@@ -10,7 +10,8 @@ import asyncio
 import json
 import logging
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from fastapi import WebSocket
 
 logger = logging.getLogger("web.ws_handler")
@@ -25,14 +26,14 @@ class WSHandler:
 
     def __init__(self) -> None:
         """初始化 WebSocket 处理器."""
-        self._active_connections: List[WebSocket] = []
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._active_connections: list[WebSocket] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._current_playback_sec: float = 0.0
         self._playback_lock = threading.Lock()
-        self._vis_init_cache: Dict[str, bytes] = {}
+        self._vis_init_cache: dict[str, bytes] = {}
         self._total_sec: float = 0.0
-        self._pipeline_state: Optional[Dict[str, Any]] = None
-        self._inference_sync: Optional[Any] = None
+        self._pipeline_state: dict[str, Any] | None = None
+        self._inference_sync: Any | None = None
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         """设置异步事件循环.
@@ -45,8 +46,8 @@ class WSHandler:
     def set_state_refs(
         self,
         total_sec: float,
-        pipeline_state: Dict[str, Any],
-        inference_sync: Optional[Any] = None,
+        pipeline_state: dict[str, Any],
+        inference_sync: Any | None = None,
     ) -> None:
         """注入总时长/流水线状态/同步器, 供 connect 补发状态快照.
 
@@ -72,11 +73,7 @@ class WSHandler:
         if pipeline_status == "running" and self._inference_sync is not None:
             try:
                 global_sec = self._inference_sync._compute_global_sec()
-                if (
-                    global_sec == float("inf")
-                    or not (global_sec == global_sec)
-                    or global_sec < 0
-                ):
+                if global_sec == float("inf") or not (global_sec == global_sec) or global_sec < 0:
                     global_sec = 0.0
             except Exception:
                 global_sec = 0.0
@@ -101,9 +98,7 @@ class WSHandler:
         """
         await websocket.accept()
         self._active_connections.append(websocket)
-        logger.info(
-            f"WebSocket 客户端已连接，当前在线: {len(self._active_connections)}"
-        )
+        logger.info(f"WebSocket 客户端已连接，当前在线: {len(self._active_connections)}")
         await self._send_cached_vis_inits(websocket)
         await self.send_status_snapshot(websocket)
 
@@ -115,9 +110,7 @@ class WSHandler:
         """
         if websocket in self._active_connections:
             self._active_connections.remove(websocket)
-            logger.info(
-                f"WebSocket 客户端已断开，当前在线: {len(self._active_connections)}"
-            )
+            logger.info(f"WebSocket 客户端已断开，当前在线: {len(self._active_connections)}")
 
     def reset(self) -> None:
         """重置播放时钟状态与视频流 init 缓存."""
@@ -133,9 +126,7 @@ class WSHandler:
             current_sec: 当前视频画面渲染所在的全局秒数.
         """
         with self._playback_lock:
-            self._current_playback_sec = max(
-                self._current_playback_sec, float(current_sec)
-            )
+            self._current_playback_sec = max(self._current_playback_sec, float(current_sec))
 
     def get_playback_sec(self) -> float:
         """获取当前前端实际上报的画面播放时间戳（秒）.
@@ -146,7 +137,7 @@ class WSHandler:
         with self._playback_lock:
             return self._current_playback_sec
 
-    def push(self, event: Optional[Dict[str, Any]]) -> None:
+    def push(self, event: dict[str, Any] | None) -> None:
         """推送结构化元数据 batch 到所有在线客户端 (纯 JSON 文本帧).
 
         Args:
@@ -160,16 +151,14 @@ class WSHandler:
             done_message = json.dumps({"source": "done"}, ensure_ascii=False)
             for connection in list(self._active_connections):
                 try:
-                    asyncio.run_coroutine_threadsafe(
-                        connection.send_text(done_message), self._loop
-                    )
+                    asyncio.run_coroutine_threadsafe(connection.send_text(done_message), self._loop)
                 except Exception as send_error:
                     logger.error(f"推送 WebSocket done 消息失败: {send_error}")
             return
 
         self.push_text(event)
 
-    def push_text(self, event: Dict[str, Any]) -> None:
+    def push_text(self, event: dict[str, Any]) -> None:
         """推送纯文本 JSON 事件到所有客户端（用于评估报告流式直推等高实时事件）.
 
         Args:
@@ -181,9 +170,7 @@ class WSHandler:
             message_text = json.dumps(event, ensure_ascii=False)
             for connection in list(self._active_connections):
                 try:
-                    asyncio.run_coroutine_threadsafe(
-                        connection.send_text(message_text), self._loop
-                    )
+                    asyncio.run_coroutine_threadsafe(connection.send_text(message_text), self._loop)
                 except Exception as send_error:
                     logger.error(f"推送 WebSocket 文本消息失败: {send_error}")
         except Exception as json_error:
@@ -213,9 +200,7 @@ class WSHandler:
         """
         for view, data in self._vis_init_cache.items():
             try:
-                await websocket.send_bytes(
-                    self._build_vis_payload(view, "init", data)
-                )
+                await websocket.send_bytes(self._build_vis_payload(view, "init", data))
             except Exception as error:
                 logger.error(f"补发 init 段失败 [{view}]: {error}")
 
@@ -236,13 +221,9 @@ class WSHandler:
         payload = self._build_vis_payload(view, seg_type, data)
         for connection in list(self._active_connections):
             try:
-                asyncio.run_coroutine_threadsafe(
-                    connection.send_bytes(payload), self._loop
-                )
+                asyncio.run_coroutine_threadsafe(connection.send_bytes(payload), self._loop)
             except Exception as send_error:
-                logger.error(
-                    f"推送 vis chunk 失败 [{view}/{seg_type}]: {send_error}"
-                )
+                logger.error(f"推送 vis chunk 失败 [{view}/{seg_type}]: {send_error}")
 
     def clear_vis_cache(self) -> None:
         """清空视频流 init 缓存(新一轮推理开始前调用)."""

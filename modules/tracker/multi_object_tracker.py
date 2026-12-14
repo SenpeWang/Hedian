@@ -1,18 +1,18 @@
 """多目标跟踪器：基于 OC-SORT 与 ByteTrack 算法实现人员跟踪与工位身份分配."""
 
 import logging
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 import numpy as np
 
 logger = logging.getLogger("module.tracker")
 
-WORKSTATIONS: Dict[str, tuple] = {
+WORKSTATIONS: dict[str, tuple] = {
     "LEADER": (1049, 398),
     "ROAD1": (1563, 494),
     "ROAD2": (1146, 662),
 }
-VALID_IDENTITIES: Set[str] = {"LEADER", "ROAD1", "ROAD2"}
+VALID_IDENTITIES: set[str] = {"LEADER", "ROAD1", "ROAD2"}
 
 
 class STrack:
@@ -26,7 +26,7 @@ class STrack:
         track_id: int,
         bbox: np.ndarray,
         score: float,
-        identity: Optional[str] = None,
+        identity: str | None = None,
     ) -> None:
         """初始化跟踪目标实体.
 
@@ -39,12 +39,10 @@ class STrack:
         self.track_id: int = int(track_id)
         self.bbox: np.ndarray = np.array(bbox, dtype=float)
         self.score: float = float(score)
-        self._identity: Optional[str] = (
-            identity if identity in VALID_IDENTITIES else None
-        )
+        self._identity: str | None = identity if identity in VALID_IDENTITIES else None
 
     @property
-    def identity(self) -> Optional[str]:
+    def identity(self) -> str | None:
         """获取目标人员身份 (LEADER | ROAD1 | ROAD2 | None).
 
         Returns:
@@ -53,7 +51,7 @@ class STrack:
         return self._identity
 
     @identity.setter
-    def identity(self, identity: Optional[str]) -> None:
+    def identity(self, identity: str | None) -> None:
         """设置目标人员身份，非法值自动置为 None.
 
         Args:
@@ -74,7 +72,7 @@ class STrack:
             ]
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """将实体序列化为标准化字典结构.
 
         Returns:
@@ -98,7 +96,7 @@ class MultiObjectTracker:
 
     def __init__(
         self,
-        workstations: Optional[Dict[str, tuple]] = None,
+        workstations: dict[str, tuple] | None = None,
     ) -> None:
         """初始化内部 OC-SORT/ByteTrack 跟踪器与工位身份分配状态.
 
@@ -121,17 +119,15 @@ class MultiObjectTracker:
             max_recover_distance=300.0,
             max_speed_per_frame=10.0,
         )
-        self.workstations: Dict[str, tuple] = (
-            dict(workstations) if workstations else dict(WORKSTATIONS)
-        )
+        self.workstations: dict[str, tuple] = dict(workstations) if workstations else dict(WORKSTATIONS)
         self.frame_id: int = 0
         self.identities_assigned: bool = False
-        self.identity_map: Dict[str, int] = {}
-        self._track_map: Dict[int, STrack] = {}
+        self.identity_map: dict[str, int] = {}
+        self._track_map: dict[int, STrack] = {}
         self.initialized: bool = False
         logger.info("多目标跟踪器初始化完成")
 
-    def assign_identities(self, tracks: List[STrack]) -> None:
+    def assign_identities(self, tracks: list[STrack]) -> None:
         """根据工位基准坐标为跟踪目标分配初始身份 (LEADER, ROAD1, ROAD2).
 
         Args:
@@ -141,7 +137,7 @@ class MultiObjectTracker:
             return
 
         workstations = list(self.workstations.items())
-        assigned_track_object_ids: Set[int] = set()
+        assigned_track_object_ids: set[int] = set()
 
         assignments = []
         for identity_name, (workstation_x, workstation_y) in workstations:
@@ -151,10 +147,7 @@ class MultiObjectTracker:
                     continue
                 center_x, center_y = track.get_center()
                 distance = float(
-                    np.linalg.norm(
-                        np.array([center_x, center_y])
-                        - np.array([workstation_x, workstation_y])
-                    )
+                    np.linalg.norm(np.array([center_x, center_y]) - np.array([workstation_x, workstation_y]))
                 )
                 if distance < best_distance:
                     best_distance, best_track = distance, track
@@ -170,9 +163,7 @@ class MultiObjectTracker:
         self.identities_assigned = True
         logger.info(f"工位身份分配完成: {self.identity_map}")
 
-    def track(
-        self, frame: np.ndarray, detections: List[Dict[str, Any]]
-    ) -> List[STrack]:
+    def track(self, frame: np.ndarray, detections: list[dict[str, Any]]) -> list[STrack]:
         """处理单帧检测结果并更新人员跟踪轨迹.
 
         Args:
@@ -185,22 +176,12 @@ class MultiObjectTracker:
         self.frame_id += 1
         self.initialized = True
 
-        high_conf_detections = [
-            detection
-            for detection in detections
-            if detection["confidence"] >= 0.5
-        ]
-        low_conf_detections = [
-            detection
-            for detection in detections
-            if detection["confidence"] < 0.5
-        ]
+        high_conf_detections = [detection for detection in detections if detection["confidence"] >= 0.5]
+        low_conf_detections = [detection for detection in detections if detection["confidence"] < 0.5]
 
-        raw_tracks = self.tracker.update(
-            high_conf_detections, low_conf_detections
-        )
+        raw_tracks = self.tracker.update(high_conf_detections, low_conf_detections)
 
-        tracks: List[STrack] = []
+        tracks: list[STrack] = []
         self._track_map.clear()
         for raw_track in raw_tracks:
             track_id = int(raw_track.track_id)
@@ -224,7 +205,7 @@ class MultiObjectTracker:
 
         return tracks
 
-    def get_track_by_identity(self, identity: str) -> Optional[STrack]:
+    def get_track_by_identity(self, identity: str) -> STrack | None:
         """根据身份名称获取对应的跟踪实体.
 
         Args:

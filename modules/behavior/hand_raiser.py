@@ -5,7 +5,7 @@
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -88,21 +88,19 @@ class HandRaiser:
         self._consec_idle: int = consec_idle
         self._cooldown_frames: int = cooldown_frames
         self._frame_step: int = max(1, int(frame_step))
-        self._last_poses: Optional[List[Dict[str, Any]]] = None
+        self._last_poses: list[dict[str, Any]] | None = None
 
-        self._pose_filter: PoseEMAFilter = PoseEMAFilter(
-            alpha=0.5, conf_threshold=0.25
-        )
-        self._raise_state: Dict[int, Dict[str, Any]] = {}
-        self._event_cooldown: Dict[int, int] = {}
-        self._last_seen_frame: Dict[int, int] = {}
+        self._pose_filter: PoseEMAFilter = PoseEMAFilter(alpha=0.5, conf_threshold=0.25)
+        self._raise_state: dict[int, dict[str, Any]] = {}
+        self._event_cooldown: dict[int, int] = {}
+        self._last_seen_frame: dict[int, int] = {}
 
     def check(
         self,
         frame: np.ndarray,
-        tracks: List[STrack],
+        tracks: list[STrack],
         frame_count: int,
-    ) -> List[Tuple[int, Optional[str]]]:
+    ) -> list[tuple[int, str | None]]:
         """对当前帧所有跟踪目标执行举手动作检测.
 
         Args:
@@ -125,32 +123,26 @@ class HandRaiser:
         if not poses:
             return []
 
-        raised_targets: List[Tuple[int, Optional[str]]] = []
+        raised_targets: list[tuple[int, str | None]] = []
 
         for track in tracks:
             track_id = track.track_id
             self._last_seen_frame[track_id] = frame_count
             track_bbox = track.bbox
 
-            best_pose: Optional[Dict[str, Any]] = None
+            best_pose: dict[str, Any] | None = None
             best_score = 0.0
             track_bbox_width = max(1.0, float(track_bbox[2] - track_bbox[0]))
-            track_center_x = (
-                float(track_bbox[0]) + float(track_bbox[2])
-            ) / 2.0
+            track_center_x = (float(track_bbox[0]) + float(track_bbox[2])) / 2.0
 
             for pose in poses:
                 pose_bbox = pose["box"]
                 iou = bbox_iou(track_bbox, pose_bbox)
-                pose_center_x = (
-                    float(pose_bbox[0]) + float(pose_bbox[2])
-                ) / 2.0
+                pose_center_x = (float(pose_bbox[0]) + float(pose_bbox[2])) / 2.0
                 center_distance = abs(track_center_x - pose_center_x)
 
                 if center_distance < track_bbox_width * 0.8:
-                    score = iou * 2.0 + (
-                        1.0 - center_distance / track_bbox_width
-                    )
+                    score = iou * 2.0 + (1.0 - center_distance / track_bbox_width)
                     if score > best_score:
                         best_score = score
                         best_pose = pose
@@ -163,12 +155,8 @@ class HandRaiser:
             best_pose_bbox = best_pose["box"]
             pose_bbox_height = float(best_pose_bbox[3] - best_pose_bbox[1])
 
-            left_arm_raised = is_hand_up(
-                keypoints[5], keypoints[7], keypoints[9], pose_bbox_height
-            )
-            right_arm_raised = is_hand_up(
-                keypoints[6], keypoints[8], keypoints[10], pose_bbox_height
-            )
+            left_arm_raised = is_hand_up(keypoints[5], keypoints[7], keypoints[9], pose_bbox_height)
+            right_arm_raised = is_hand_up(keypoints[6], keypoints[8], keypoints[10], pose_bbox_height)
             is_hand_raised = left_arm_raised or right_arm_raised
 
             if track_id not in self._raise_state:
@@ -178,28 +166,15 @@ class HandRaiser:
             if is_hand_raised:
                 raise_state["score"] += 1
             else:
-                raise_state["score"] = max(
-                    raise_state["score"] - 1, -self._consec_idle
-                )
+                raise_state["score"] = max(raise_state["score"] - 1, -self._consec_idle)
 
-            if (
-                raise_state["score"] >= self._consec_raise
-                and not raise_state["raised"]
-            ):
+            if raise_state["score"] >= self._consec_raise and not raise_state["raised"]:
                 raise_state["raised"] = True
-            elif (
-                raise_state["score"] <= -self._consec_idle
-                and raise_state["raised"]
-            ):
+            elif raise_state["score"] <= -self._consec_idle and raise_state["raised"]:
                 raise_state["raised"] = False
 
-            frames_since_last_event = frame_count - self._event_cooldown.get(
-                track_id, -99999
-            )
-            if (
-                raise_state["raised"]
-                and frames_since_last_event > self._cooldown_frames
-            ):
+            frames_since_last_event = frame_count - self._event_cooldown.get(track_id, -99999)
+            if raise_state["raised"] and frames_since_last_event > self._cooldown_frames:
                 self._event_cooldown[track_id] = frame_count
                 raised_targets.append((track_id, track.identity))
 
@@ -208,9 +183,7 @@ class HandRaiser:
 
         return raised_targets
 
-    def _cleanup_expired_tracks(
-        self, current_frame: int, expire_frames: int = 600
-    ) -> None:
+    def _cleanup_expired_tracks(self, current_frame: int, expire_frames: int = 600) -> None:
         """清理已消失轨迹的内部缓存，防止内存泄漏.
 
         Args:

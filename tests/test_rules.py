@@ -37,15 +37,7 @@ class TestRules(unittest.TestCase):
     def test_registry_discover_and_save_all(self) -> None:
         """RuleRegistry 自动发现全部 5 条制度并跳过基类与记录器."""
         registry = self.RuleRegistry()
-        registry.discover(
-            {
-                "rules": {
-                    "params": {
-                        "personnel_status": {"gaze_away_sec": 30.0, "no_people_sec": 5.0}
-                    }
-                }
-            }
-        )
+        registry.discover({"rules": {"params": {"personnel_status": {"gaze_away_sec": 30.0, "no_people_sec": 5.0}}}})
         for rule_name in (
             "info_notice",
             "normal_comm",
@@ -133,11 +125,7 @@ class TestRules(unittest.TestCase):
         )
         self.assertFalse(rule.is_active())
 
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertEqual(len(ended), 1)
         self.assertEqual(ended[0]["flow_continue_sec"], 5.0)
         self.assertTrue(ended[0]["content_checklist"]["raise_hand_and_shout"])
@@ -199,11 +187,7 @@ class TestRules(unittest.TestCase):
         self.assertIsNotNone(closed)
         self.assertFalse(rule.is_active())
 
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertEqual(
             [item["end_source"] for item in ended],
             ["recv_ack", "new_comm", "finalize"],
@@ -246,11 +230,7 @@ class TestRules(unittest.TestCase):
             timestamp=72.0,
         )
         self.assertFalse(rule.is_active())
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertEqual(ended[-1]["end_source"], "timeout")
 
     def test_info_notice_window_and_negative_attention(self) -> None:
@@ -276,11 +256,7 @@ class TestRules(unittest.TestCase):
             {"localSec": 12.0, "key_moment": "通报完毕"},
             timestamp=12.0,
         )
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertFalse(ended[-1]["content_checklist"]["raise_hand_and_shout"])
         self.assertFalse(ended[-1]["content_checklist"]["others_attended"])
 
@@ -309,11 +285,7 @@ class TestRules(unittest.TestCase):
         flow = rule.finalize()
         self.assertEqual(flow["device_code"], "T1RPA002")
 
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertEqual(ended[0]["end_source"], "new_ticket")
         self.assertTrue(ended[0]["code_read"])
         self.assertEqual(ended[1]["end_source"], "finalize")
@@ -386,11 +358,7 @@ class TestRules(unittest.TestCase):
         )
         self.assertFalse(rule.is_active())
 
-        ended = [
-            event["data"]
-            for event in bus.published
-            if event["type"] == self.EventTopic.FLOW_ENDED
-        ]
+        ended = [event["data"] for event in bus.published if event["type"] == self.EventTopic.FLOW_ENDED]
         self.assertTrue(ended[-1]["is_supervised"])
         self.assertEqual(ended[-1]["target_role"], "ROAD1")
         self.assertTrue(ended[-1]["content_checklist"]["finger_screen"])

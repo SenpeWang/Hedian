@@ -32,9 +32,7 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
         sentence_words: list,
         sentence_gap_sec: float = 1.0,
     ) -> list:
-        events = process_transcribed_words(
-            sentence_words, sentence_gap_sec=sentence_gap_sec
-        )
+        events = process_transcribed_words(sentence_words, sentence_gap_sec=sentence_gap_sec)
         for event in events:
             if event.get("key_moment"):
                 bus.publish(
@@ -114,15 +112,7 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
         """语音纠错与设备码归一化经语音事件驱动监护绑定与自唱票状态机."""
         bus = FakeEventBus()
         registry = self.RuleRegistry()
-        registry.discover(
-            {
-                "rules": {
-                    "params": {
-                        "supervision": {"bind_hold_sec": 4.0, "unbind_hold_sec": 3.0}
-                    }
-                }
-            }
-        )
+        registry.discover({"rules": {"params": {"supervision": {"bind_hold_sec": 4.0, "unbind_hold_sec": 3.0}}}})
         for rule in registry._rules.values():
             rule.subscribe_events(bus)
             self.addCleanup(rule.reset)
@@ -132,9 +122,7 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
         assembler.push([{"start": 5.0, "end": 5.8, "word": "请调监控"}])
         sealed_req = assembler.tick(7.5)
 
-        assembler.push(
-            [{"start": 12.0, "end": 13.0, "word": "腰EAS零零幺PO"}]
-        )
+        assembler.push([{"start": 12.0, "end": 13.0, "word": "腰EAS零零幺PO"}])
         sealed_ticket = assembler.tick(15.0)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -178,8 +166,7 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
             sup_ended = [
                 event["data"]
                 for event in bus.published
-                if event["type"] == self.EventTopic.FLOW_ENDED
-                and event["data"].get("flow_type") == "supervision"
+                if event["type"] == self.EventTopic.FLOW_ENDED and event["data"].get("flow_type") == "supervision"
             ]
             self.assertEqual(len(sup_ended), 1)
             self.assertTrue(sup_ended[0]["is_supervised"])
@@ -189,6 +176,4 @@ class TestVoiceToRulesIntegration(unittest.TestCase):
                 flows = json.load(file_obj)
             by_type = {item["flow_type"]: item for item in flows}
             self.assertEqual(by_type["self_ticket"]["device_code"], "1EAS001PO")
-            self.assertTrue(
-                by_type["supervision"]["content_checklist"]["finger_screen"]
-            )
+            self.assertTrue(by_type["supervision"]["content_checklist"]["finger_screen"])

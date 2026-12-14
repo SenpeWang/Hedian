@@ -29,13 +29,14 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 logger = logging.getLogger("module.voice.sentence")
 
 DEDUP_TOLERANCE_SEC = 0.02
 
-DEFAULT_PROTECTED_WORDS: Tuple[str, ...] = (
+DEFAULT_PROTECTED_WORDS: tuple[str, ...] = (
     "一回路",
     "二回路",
     "机组长",
@@ -54,8 +55,8 @@ DEFAULT_PROTECTED_HOLD_SEC = 2.0
 
 
 def resolve_protected_words(
-    override: Optional[Sequence[str]] = None,
-) -> Tuple[str, ...]:
+    override: Sequence[str] | None = None,
+) -> tuple[str, ...]:
     """解析生效的保护词表.
 
     优先使用调用方覆盖值；否则从 `speech_transcriber.KEYWORD_LABELS` 派生
@@ -69,7 +70,7 @@ def resolve_protected_words(
         去重后的保护词元组；无保护词时为空元组.
     """
     if override:
-        words: List[str] = []
+        words: list[str] = []
         for item in override:
             text = str(item or "").strip()
             if len(text) >= 2 and text not in words:
@@ -81,7 +82,7 @@ def resolve_protected_words(
     try:
         from modules.voice.speech_transcriber import KEYWORD_LABELS
 
-        derived: List[str] = []
+        derived: list[str] = []
         for keyword, _label in KEYWORD_LABELS:
             keyword = str(keyword or "").strip()
             if len(keyword) >= 2 and keyword not in derived:
@@ -123,9 +124,7 @@ def tail_breaks_protected_word(
     return False
 
 
-def tail_is_protected_prefix(
-    tail_text: str, protected_words: Sequence[str]
-) -> bool:
+def tail_is_protected_prefix(tail_text: str, protected_words: Sequence[str]) -> bool:
     """判断待拼句尾是否为某个保护词的**未完成前缀**.
 
     用于 `tick()`：此时还不知道下一个词是什么，只能先把句子挂起，等新词到达后
@@ -156,7 +155,7 @@ class SentenceAssembler:
         max_sentence_sec: float = 30.0,
         max_sentence_words: int = 200,
         dedup_tolerance_sec: float = DEDUP_TOLERANCE_SEC,
-        protected_words: Optional[Sequence[str]] = None,
+        protected_words: Sequence[str] | None = None,
         protected_hold_sec: float = DEFAULT_PROTECTED_HOLD_SEC,
     ) -> None:
         """初始化组装器.
@@ -176,16 +175,14 @@ class SentenceAssembler:
         self.dedup_tolerance_sec = float(dedup_tolerance_sec)
         self.protected_words = tuple(resolve_protected_words(protected_words))
         self.protected_hold_sec = max(0.0, float(protected_hold_sec))
-        max_word_len = max(
-            (len(word) for word in self.protected_words), default=0
-        )
+        max_word_len = max((len(word) for word in self.protected_words), default=0)
         self._tail_horizon = max(0, max_word_len - 1)
         self._tail_text = ""
         self._last_end = 0.0
-        self._pending: List[Dict[str, Any]] = []
+        self._pending: list[dict[str, Any]] = []
         self._sealed_sentences = 0
 
-    def push(self, words: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    def push(self, words: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         """喂入一段解码结果，返回本次"封口"的完整句子.
 
         Args:
@@ -197,7 +194,7 @@ class SentenceAssembler:
         if not words:
             return []
 
-        accepted: List[Dict[str, Any]] = []
+        accepted: list[dict[str, Any]] = []
         for word_item in words:
             if not word_item:
                 continue
@@ -217,15 +214,10 @@ class SentenceAssembler:
 
         accepted.sort(key=lambda item: item["start"])
 
-        sealed: List[List[Dict[str, Any]]] = []
+        sealed: list[list[dict[str, Any]]] = []
         for word_item in accepted:
-            if self._pending and (
-                word_item["start"] - self._pending[-1]["end"]
-                > self.sentence_gap_sec
-            ):
-                if tail_breaks_protected_word(
-                    self._tail_text, word_item["word"], self.protected_words
-                ):
+            if self._pending and (word_item["start"] - self._pending[-1]["end"] > self.sentence_gap_sec):
+                if tail_breaks_protected_word(self._tail_text, word_item["word"], self.protected_words):
                     logger.debug(
                         "保护词跨出停顿拼接: 句尾=%r + %r",
                         self._tail_text,
@@ -238,7 +230,7 @@ class SentenceAssembler:
                 sealed.append(self._take_pending())
         return [sentence for sentence in sealed if sentence]
 
-    def tick(self, now_sec: float) -> List[List[Dict[str, Any]]]:
+    def tick(self, now_sec: float) -> list[list[dict[str, Any]]]:
         """按音频游标推进封句：句尾之后停顿已确认时立即交付.
 
         避免"必须等到下一个词到达才吐上一句"造成的额外等待。
@@ -264,7 +256,7 @@ class SentenceAssembler:
             return []
         return [self._take_pending()]
 
-    def flush(self) -> List[List[Dict[str, Any]]]:
+    def flush(self) -> list[list[dict[str, Any]]]:
         """流结束时交付尚未封口的句子.
 
         Returns:
@@ -274,7 +266,7 @@ class SentenceAssembler:
             return []
         return [self._take_pending()]
 
-    def describe(self) -> Dict[str, Any]:
+    def describe(self) -> dict[str, Any]:
         """返回生效参数，便于日志对照与 A/B 测试.
 
         Returns:
@@ -289,7 +281,7 @@ class SentenceAssembler:
             "sealed_sentences": self._sealed_sentences,
         }
 
-    def _append_pending(self, word_item: Dict[str, Any]) -> None:
+    def _append_pending(self, word_item: dict[str, Any]) -> None:
         """把词加入待拼缓冲，并维护句尾文本缓冲.
 
         Args:
@@ -315,7 +307,7 @@ class SentenceAssembler:
         span = self._pending[-1]["end"] - self._pending[0]["start"]
         return self.max_sentence_sec > 0 and span >= self.max_sentence_sec
 
-    def _take_pending(self) -> List[Dict[str, Any]]:
+    def _take_pending(self) -> list[dict[str, Any]]:
         """取出当前句并清空待拼缓冲，同时累计封句数.
 
         Returns:

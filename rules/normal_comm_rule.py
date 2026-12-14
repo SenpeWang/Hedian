@@ -21,7 +21,7 @@
 
 import logging
 import threading
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
@@ -36,7 +36,7 @@ MAX_FLOW_SEC = 50.0
 class NormalCommRule(FlowRule):
     """普通沟通流程."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化普通沟通流程状态.
 
         Args:
@@ -47,7 +47,7 @@ class NormalCommRule(FlowRule):
 
         self._last_post_word_ts = -999.0
 
-        self._timeout_timer: Optional[threading.Timer] = None
+        self._timeout_timer: threading.Timer | None = None
 
     def name(self) -> str:
         """制度名称.
@@ -80,15 +80,10 @@ class NormalCommRule(FlowRule):
         self._last_post_word_ts = -999.0
         self._begin_flow(timestamp, {"start_source": source})
 
-        logger.info(
-            f"普通沟通流程开始 flow_id={self._flow_id} @{timestamp:.1f}s "
-            f"source={source}"
-        )
+        logger.info(f"普通沟通流程开始 flow_id={self._flow_id} @{timestamp:.1f}s source={source}")
 
         self._cancel_timer()
-        self._timeout_timer = threading.Timer(
-            MAX_FLOW_SEC, self._on_timer_timeout
-        )
+        self._timeout_timer = threading.Timer(MAX_FLOW_SEC, self._on_timer_timeout)
         self._timeout_timer.daemon = True
         self._timeout_timer.start()
 
@@ -98,9 +93,7 @@ class NormalCommRule(FlowRule):
             return
         self._close_flow(self._flow_start_sec + MAX_FLOW_SEC, source="timeout")
 
-    def _close_flow(
-        self, timestamp: float, source: str
-    ) -> Optional[Dict[str, Any]]:
+    def _close_flow(self, timestamp: float, source: str) -> dict[str, Any] | None:
         """关闭普通沟通流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -122,9 +115,9 @@ class NormalCommRule(FlowRule):
             extra={"start_source": self._flow_start_source},
         )
 
+        continue_sec = flow["flow_continue_sec"] if flow is not None else 0
         logger.info(
-            f"普通沟通流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s "
-            f"持续 {flow['flow_continue_sec']}s source={source}"
+            f"普通沟通流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s 持续 {continue_sec}s source={source}"
         )
         return flow
 
@@ -134,7 +127,7 @@ class NormalCommRule(FlowRule):
             self._timeout_timer.cancel()
             self._timeout_timer = None
 
-    def _on_voice_intent(self, event: Dict[str, Any]) -> None:
+    def _on_voice_intent(self, event: dict[str, Any]) -> None:
         """处理语音关键事件：启动 / 被新沟通顶掉 / "收到"提前结束 / 超时收尾.
 
         判定顺序（顺序本身是关键，勿随意调整）：
@@ -167,29 +160,22 @@ class NormalCommRule(FlowRule):
         if key_moment in POST_WORDS:
             self._last_post_word_ts = timestamp
             logger.debug(
-                f"普通沟通: 登记岗位词 {key_moment} @{timestamp:.1f}s"
-                f"（当前{'流程中' if self._active else '空闲'}）"
+                f"普通沟通: 登记岗位词 {key_moment} @{timestamp:.1f}s（当前{'流程中' if self._active else '空闲'}）"
             )
 
         if self._active:
-            if (
-                key_moment == "收到"
-                and timestamp - self._flow_start_sec <= MAX_FLOW_SEC
-            ):
+            if key_moment == "收到" and timestamp - self._flow_start_sec <= MAX_FLOW_SEC:
                 self._close_flow(timestamp, source="recv_ack")
                 return
 
             if timestamp - self._flow_start_sec >= MAX_FLOW_SEC:
-                self._close_flow(
-                    self._flow_start_sec + MAX_FLOW_SEC, source="timeout"
-                )
+                self._close_flow(self._flow_start_sec + MAX_FLOW_SEC, source="timeout")
 
             if self._active and key_moment == "请讲":
                 gap = timestamp - self._last_post_word_ts
                 if 0 <= gap <= START_WINDOW_SEC:
                     logger.info(
-                        f"普通沟通: 岗位词后 {gap:.1f}s 出现“请讲”，"
-                        f"结束 flow_id={self._flow_id} 并开启新的普通沟通"
+                        f"普通沟通: 岗位词后 {gap:.1f}s 出现“请讲”，结束 flow_id={self._flow_id} 并开启新的普通沟通"
                     )
                     self._close_flow(timestamp, source="new_comm")
                     self._start_flow(timestamp, source="voice")
@@ -200,18 +186,13 @@ class NormalCommRule(FlowRule):
             if 0 <= gap <= START_WINDOW_SEC:
                 self._start_flow(timestamp, source="voice")
                 if self._has_ack_after(payload.get("keys"), key_moment):
-                    logger.info(
-                        f"普通沟通: 请讲 @{timestamp:.1f}s 同句内检测到“收到”，"
-                        "立即确认结束（同句应答）"
-                    )
+                    logger.info(f"普通沟通: 请讲 @{timestamp:.1f}s 同句内检测到“收到”，立即确认结束（同句应答）")
                     self._close_flow(timestamp, source="recv_ack")
             else:
-                logger.debug(
-                    f"普通沟通: 请讲 @{timestamp:.1f}s 距岗位词 {gap:.1f}s 超出窗口，不启动"
-                )
+                logger.debug(f"普通沟通: 请讲 @{timestamp:.1f}s 距岗位词 {gap:.1f}s 超出窗口，不启动")
 
     @staticmethod
-    def _has_ack_after(keys: Optional[Any], current_key: str) -> bool:
+    def _has_ack_after(keys: Any | None, current_key: str) -> bool:
         """判断同一句的关键词序列中，"收到"是否出现在当前词之后.
 
         语音层给出的 `keys` 已按关键词在句中的实际出现位置排序，因此可直接用下标

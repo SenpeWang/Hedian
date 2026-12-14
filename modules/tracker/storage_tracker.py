@@ -3,7 +3,7 @@
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import cv2
 import numpy as np
@@ -32,9 +32,7 @@ class TrackerStorage(BaseStorage):
         """
         super().__init__(paths, "tracker")
 
-    def save_key_moments(
-        self, run_id: str, events: List[Dict[str, Any]]
-    ) -> None:
+    def save_key_moments(self, run_id: str, events: list[dict[str, Any]]) -> None:
         """全量原子保存跟踪关键时刻事件列表.
 
         Args:
@@ -51,9 +49,7 @@ class TrackerStorage(BaseStorage):
             sanitized_events.append(sanitized_item)
         self._save_json_atomic(KEY_MOMENTS_FILENAME, run_id, sanitized_events)
 
-    def save_role_info(
-        self, run_id: str, identity_map: Dict[str, int]
-    ) -> None:
+    def save_role_info(self, run_id: str, identity_map: dict[str, int]) -> None:
         """原子保存角色与工位分配映射信息.
 
         Args:
@@ -65,9 +61,7 @@ class TrackerStorage(BaseStorage):
             for identity_name, track_id in identity_map.items()
             if identity_name in ("LEADER", "ROAD1", "ROAD2")
         }
-        self._save_json_atomic(
-            ROLE_INFO_FILENAME, run_id, {"roles": valid_identity_map}
-        )
+        self._save_json_atomic(ROLE_INFO_FILENAME, run_id, {"roles": valid_identity_map})
 
     def get_key_frames_dir(self, run_id: str) -> Path:
         """获取并自动创建关键帧存储目录.
@@ -78,9 +72,7 @@ class TrackerStorage(BaseStorage):
         Returns:
             关键帧所在目录的 Path 对象.
         """
-        key_frames_dir = (
-            self._paths.get_result_dir(run_id, "tracker") / "key_frames"
-        )
+        key_frames_dir = self._paths.get_result_dir(run_id, "tracker") / "key_frames"
         key_frames_dir.mkdir(parents=True, exist_ok=True)
         return key_frames_dir
 
@@ -89,7 +81,7 @@ class TrackerStorage(BaseStorage):
         run_id: str,
         filename: str,
         frame: np.ndarray,
-    ) -> Optional[Path]:
+    ) -> Path | None:
         """原子保存一张关键帧截图.
 
         Args:
@@ -113,7 +105,5 @@ class TrackerStorage(BaseStorage):
                 logger.error(f"cv2.imwrite 编码写入关键帧失败: {target_path}")
                 return None
         except Exception as write_error:
-            logger.error(
-                f"保存关键帧异常 {filename}: {write_error}", exc_info=True
-            )
+            logger.error(f"保存关键帧异常 {filename}: {write_error}", exc_info=True)
             return None

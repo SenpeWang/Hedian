@@ -8,14 +8,14 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from typing import List, Sequence, Set, Tuple
+from collections.abc import Sequence
 
 import yaml
 
 MIN_SVG_FONT_SIZE: float = 10.0
-FORBIDDEN_SVG_TAGS: Set[str] = {"foreignobject", "script", "link"}
+FORBIDDEN_SVG_TAGS: set[str] = {"foreignobject", "script", "link"}
 
-MANAGED_PY_DIRS: Tuple[str, ...] = (
+MANAGED_PY_DIRS: tuple[str, ...] = (
     "core",
     "modules",
     "modules/tracker",
@@ -31,9 +31,9 @@ MANAGED_PY_DIRS: Tuple[str, ...] = (
     "tests/integration",
 )
 
-MANAGED_ALL_DIRS: Tuple[str, ...] = MANAGED_PY_DIRS + ("frontend", "assets")
+MANAGED_ALL_DIRS: tuple[str, ...] = MANAGED_PY_DIRS + ("frontend", "assets")
 
-TRACKED_ROOT_DOCS: Tuple[str, ...] = (
+TRACKED_ROOT_DOCS: tuple[str, ...] = (
     "README.md",
     "API.md",
     "命名规范.md",
@@ -41,7 +41,7 @@ TRACKED_ROOT_DOCS: Tuple[str, ...] = (
     "CLAUDE.md",
 )
 
-SKIP_WALK_DIRS: Set[str] = {
+SKIP_WALK_DIRS: set[str] = {
     ".git",
     "node_modules",
     "dist",
@@ -50,7 +50,7 @@ SKIP_WALK_DIRS: Set[str] = {
     ".ruff_cache",
 }
 
-TREE_FILE_EXTENSIONS: Tuple[str, ...] = (
+TREE_FILE_EXTENSIONS: tuple[str, ...] = (
     ".py",
     ".ts",
     ".vue",
@@ -64,11 +64,11 @@ TREE_FILE_EXTENSIONS: Tuple[str, ...] = (
 
 
 def _read_text(path: str) -> str:
-    with open(path, "r", encoding="utf-8") as file_obj:
+    with open(path, encoding="utf-8") as file_obj:
         return file_obj.read()
 
 
-def check_required_readmes(repo_root: str) -> List[str]:
+def check_required_readmes(repo_root: str) -> list[str]:
     """Verify every managed directory has a README.md linked from root README.md.
 
     Args:
@@ -77,7 +77,7 @@ def check_required_readmes(repo_root: str) -> List[str]:
     Returns:
         List of violation messages.
     """
-    issues: List[str] = []
+    issues: list[str] = []
     root_readme_path = os.path.join(repo_root, "README.md")
     if not os.path.isfile(root_readme_path):
         return ["Missing root README.md"]
@@ -94,7 +94,7 @@ def check_required_readmes(repo_root: str) -> List[str]:
     return issues
 
 
-def check_dir_file_coverage(repo_root: str) -> List[str]:
+def check_dir_file_coverage(repo_root: str) -> list[str]:
     """Verify every source file in managed directories is documented in its README.
 
     Args:
@@ -103,7 +103,7 @@ def check_dir_file_coverage(repo_root: str) -> List[str]:
     Returns:
         List of violation messages.
     """
-    issues: List[str] = []
+    issues: list[str] = []
     for rel_dir in MANAGED_PY_DIRS:
         dir_abs = os.path.join(repo_root, rel_dir)
         readme_abs = os.path.join(dir_abs, "README.md")
@@ -112,27 +112,19 @@ def check_dir_file_coverage(repo_root: str) -> List[str]:
         readme_text = _read_text(readme_abs)
         for filename in sorted(os.listdir(dir_abs)):
             if filename.endswith(".py") and filename not in readme_text:
-                issues.append(
-                    f"{rel_dir}/README.md does not list source file: {filename}"
-                )
+                issues.append(f"{rel_dir}/README.md does not list source file: {filename}")
 
     fe_readme_abs = os.path.join(repo_root, "frontend", "README.md")
     fe_src_abs = os.path.join(repo_root, "frontend", "src")
     if os.path.isfile(fe_readme_abs) and os.path.isdir(fe_src_abs):
         fe_text = _read_text(fe_readme_abs)
         for dirpath, dirnames, filenames in os.walk(fe_src_abs):
-            dirnames[:] = sorted(
-                dirname for dirname in dirnames if dirname not in SKIP_WALK_DIRS
-            )
+            dirnames[:] = sorted(dirname for dirname in dirnames if dirname not in SKIP_WALK_DIRS)
             for filename in sorted(filenames):
                 if filename.endswith((".ts", ".vue", ".css")):
                     if filename not in fe_text:
-                        rel_file = os.path.relpath(
-                            os.path.join(dirpath, filename), repo_root
-                        ).replace(os.sep, "/")
-                        issues.append(
-                            f"frontend/README.md does not list source file: {rel_file}"
-                        )
+                        rel_file = os.path.relpath(os.path.join(dirpath, filename), repo_root).replace(os.sep, "/")
+                        issues.append(f"frontend/README.md does not list source file: {rel_file}")
 
     assets_dir = os.path.join(repo_root, "assets")
     assets_readme = os.path.join(assets_dir, "README.md")
@@ -144,18 +136,16 @@ def check_dir_file_coverage(repo_root: str) -> List[str]:
     return issues
 
 
-def _collect_existing_filenames(dir_abs: str) -> Set[str]:
-    names: Set[str] = set()
+def _collect_existing_filenames(dir_abs: str) -> set[str]:
+    names: set[str] = set()
     for _dirpath, dirnames, filenames in os.walk(dir_abs):
-        dirnames[:] = [
-            dirname for dirname in dirnames if dirname not in SKIP_WALK_DIRS
-        ]
+        dirnames[:] = [dirname for dirname in dirnames if dirname not in SKIP_WALK_DIRS]
         for filename in filenames:
             names.add(filename)
     return names
 
 
-def check_stale_tree_entries(repo_root: str) -> List[str]:
+def check_stale_tree_entries(repo_root: str) -> list[str]:
     """Verify filenames listed in directory-tree blocks still exist on disk.
 
     Args:
@@ -164,7 +154,7 @@ def check_stale_tree_entries(repo_root: str) -> List[str]:
     Returns:
         List of violation messages.
     """
-    issues: List[str] = []
+    issues: list[str] = []
     tree_line_pattern = re.compile(r"(?:├──|└──)\s+([^\s#]+)")
     code_block_pattern = re.compile(r"```text\r?\n([\s\S]*?)```")
 
@@ -182,13 +172,11 @@ def check_stale_tree_entries(repo_root: str) -> List[str]:
                     continue
                 token = entry_match.group(1).strip().rstrip("/")
                 if token.endswith(TREE_FILE_EXTENSIONS) and token not in existing:
-                    issues.append(
-                        f"{rel_dir}/README.md lists nonexistent file in tree: {token}"
-                    )
+                    issues.append(f"{rel_dir}/README.md lists nonexistent file in tree: {token}")
     return issues
 
 
-def check_relative_links(repo_root: str) -> List[str]:
+def check_relative_links(repo_root: str) -> list[str]:
     """Verify all relative Markdown links across root and directory docs resolve.
 
     Args:
@@ -197,11 +185,9 @@ def check_relative_links(repo_root: str) -> List[str]:
     Returns:
         List of violation messages.
     """
-    issues: List[str] = []
-    doc_rel_paths: List[str] = [
-        rel_path
-        for rel_path in TRACKED_ROOT_DOCS
-        if os.path.isfile(os.path.join(repo_root, rel_path))
+    issues: list[str] = []
+    doc_rel_paths: list[str] = [
+        rel_path for rel_path in TRACKED_ROOT_DOCS if os.path.isfile(os.path.join(repo_root, rel_path))
     ]
     for rel_dir in MANAGED_ALL_DIRS:
         readme_rel = f"{rel_dir}/README.md"
@@ -217,9 +203,7 @@ def check_relative_links(repo_root: str) -> List[str]:
         text = fence_pattern.sub("", _read_text(doc_abs))
         for match in link_pattern.finditer(text):
             raw_target = match.group(1).split("#", 1)[0].strip()
-            if not raw_target or raw_target.startswith(
-                ("http://", "https://", "mailto:")
-            ):
+            if not raw_target or raw_target.startswith(("http://", "https://", "mailto:")):
                 continue
             resolved = os.path.normpath(os.path.join(base_dir, raw_target))
             if not os.path.exists(resolved):
@@ -227,7 +211,7 @@ def check_relative_links(repo_root: str) -> List[str]:
     return issues
 
 
-def check_config_sections_documented(repo_root: str) -> List[str]:
+def check_config_sections_documented(repo_root: str) -> list[str]:
     """Verify every top-level section in config.yaml is documented.
 
     Args:
@@ -243,7 +227,7 @@ def check_config_sections_documented(repo_root: str) -> List[str]:
     if not isinstance(parsed, dict):
         return []
 
-    corpus_parts: List[str] = []
+    corpus_parts: list[str] = []
     root_readme = os.path.join(repo_root, "README.md")
     if os.path.isfile(root_readme):
         corpus_parts.append(_read_text(root_readme))
@@ -253,12 +237,10 @@ def check_config_sections_documented(repo_root: str) -> List[str]:
             corpus_parts.append(_read_text(readme_path))
     corpus = "\n".join(corpus_parts)
 
-    issues: List[str] = []
+    issues: list[str] = []
     for section in sorted(parsed.keys()):
         if str(section) not in corpus:
-            issues.append(
-                f"config.yaml top-level section {section!r} is undocumented in README files"
-            )
+            issues.append(f"config.yaml top-level section {section!r} is undocumented in README files")
     return issues
 
 
@@ -275,7 +257,7 @@ def _check_svg_element_tree(
     element: ET.Element,
     svg_rel: str,
     inherited_font_size: float | None,
-    issues: List[str],
+    issues: list[str],
 ) -> None:
     tag = element.tag.split("}")[-1].lower()
     if tag in FORBIDDEN_SVG_TAGS:
@@ -290,15 +272,13 @@ def _check_svg_element_tree(
             if current_size is None:
                 issues.append(f"{svg_rel}: <text> missing explicit font-size ({text_content[:24]})")
             elif current_size < MIN_SVG_FONT_SIZE:
-                issues.append(
-                    f"{svg_rel}: font-size {current_size:g} < {MIN_SVG_FONT_SIZE:g} ({text_content[:24]})"
-                )
+                issues.append(f"{svg_rel}: font-size {current_size:g} < {MIN_SVG_FONT_SIZE:g} ({text_content[:24]})")
 
     for child in element:
         _check_svg_element_tree(child, svg_rel, current_size, issues)
 
 
-def check_svg_assets(repo_root: str) -> List[str]:
+def check_svg_assets(repo_root: str) -> list[str]:
     """Verify SVG diagrams under assets/ satisfy XML, hygiene, and readability rules.
 
     Args:
@@ -311,7 +291,7 @@ def check_svg_assets(repo_root: str) -> List[str]:
     if not os.path.isdir(assets_dir):
         return []
 
-    issues: List[str] = []
+    issues: list[str] = []
     for filename in sorted(os.listdir(assets_dir)):
         if not filename.endswith(".svg"):
             continue
@@ -339,7 +319,7 @@ def check_svg_assets(repo_root: str) -> List[str]:
     return issues
 
 
-def run_all_checks(repo_root: str) -> List[str]:
+def run_all_checks(repo_root: str) -> list[str]:
     """Run all deterministic documentation consistency checks.
 
     Args:
@@ -348,7 +328,7 @@ def run_all_checks(repo_root: str) -> List[str]:
     Returns:
         Combined list of all violation messages.
     """
-    issues: List[str] = []
+    issues: list[str] = []
     issues.extend(check_required_readmes(repo_root))
     issues.extend(check_dir_file_coverage(repo_root))
     issues.extend(check_stale_tree_entries(repo_root))
@@ -358,7 +338,7 @@ def run_all_checks(repo_root: str) -> List[str]:
     return issues
 
 
-def collect_doc_sync_warnings(changed_files: Sequence[str]) -> List[str]:
+def collect_doc_sync_warnings(changed_files: Sequence[str]) -> list[str]:
     """Compute non-blocking doc-sync reminders from a list of changed paths.
 
     Args:
@@ -367,25 +347,17 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> List[str]:
     Returns:
         Human-readable reminder messages for directories/contracts needing review.
     """
-    normalized = {
-        path.replace("\\", "/").removeprefix("./")
-        for path in changed_files
-        if path
-    }
-    warnings: List[str] = []
+    normalized = {path.replace("\\", "/").removeprefix("./") for path in changed_files if path}
+    warnings: list[str] = []
 
-    dirs_by_specificity = sorted(
-        MANAGED_ALL_DIRS, key=lambda item: len(item), reverse=True
-    )
-    touched_dirs: Set[str] = set()
+    dirs_by_specificity = sorted(MANAGED_ALL_DIRS, key=lambda item: len(item), reverse=True)
+    touched_dirs: set[str] = set()
     for rel_path in normalized:
         for rel_dir in dirs_by_specificity:
             prefix = f"{rel_dir}/"
             if rel_path.startswith(prefix) and rel_path != f"{rel_dir}/README.md":
                 if any(
-                    sub != rel_dir
-                    and sub.startswith(prefix)
-                    and rel_path.startswith(f"{sub}/")
+                    sub != rel_dir and sub.startswith(prefix) and rel_path.startswith(f"{sub}/")
                     for sub in MANAGED_ALL_DIRS
                 ):
                     continue
@@ -395,9 +367,7 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> List[str]:
     for rel_dir in sorted(touched_dirs):
         readme_rel = f"{rel_dir}/README.md"
         if readme_rel not in normalized:
-            warnings.append(
-                f"Changed files under {rel_dir}/ without updating {readme_rel}; verify docs stay in sync."
-            )
+            warnings.append(f"Changed files under {rel_dir}/ without updating {readme_rel}; verify docs stay in sync.")
 
     api_dir_prefixes = ("web/", "frontend/src/api/")
     api_exact_files = (
@@ -409,22 +379,17 @@ def collect_doc_sync_warnings(changed_files: Sequence[str]) -> List[str]:
     api_touched = any(
         (
             not rel_path.endswith(".md")
-            and (
-                rel_path in api_exact_files
-                or any(rel_path.startswith(prefix) for prefix in api_dir_prefixes)
-            )
+            and (rel_path in api_exact_files or any(rel_path.startswith(prefix) for prefix in api_dir_prefixes))
         )
         for rel_path in normalized
     )
     if api_touched and "API.md" not in normalized:
-        warnings.append(
-            "Changed API/event/config files without updating API.md; verify contract changes if any."
-        )
+        warnings.append("Changed API/event/config files without updating API.md; verify contract changes if any.")
 
     return warnings
 
 
-def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> List[str]:
+def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> list[str]:
     result = subprocess.run(
         ["git", "-c", "core.quotePath=false", "diff", "--name-only", f"{base_ref}...{head_ref}"],
         cwd=repo_root,
@@ -446,8 +411,8 @@ def _git_changed_files(repo_root: str, base_ref: str, head_ref: str) -> List[str
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
-def _parse_porcelain_paths(porcelain_output: str) -> List[str]:
-    paths: List[str] = []
+def _parse_porcelain_paths(porcelain_output: str) -> list[str]:
+    paths: list[str] = []
     for raw_line in porcelain_output.splitlines():
         if len(raw_line) < 4:
             continue
@@ -461,7 +426,7 @@ def _parse_porcelain_paths(porcelain_output: str) -> List[str]:
     return paths
 
 
-def _git_working_tree_files(repo_root: str) -> List[str]:
+def _git_working_tree_files(repo_root: str) -> list[str]:
     result = subprocess.run(
         ["git", "-c", "core.quotePath=false", "status", "--porcelain"],
         cwd=repo_root,
@@ -497,9 +462,7 @@ def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int
         help="Emit doc-sync reminders for current uncommitted git working-tree changes",
     )
     args = parser.parse_args(argv)
-    resolved_root = repo_root or os.path.dirname(
-        os.path.dirname(os.path.abspath(__file__))
-    )
+    resolved_root = repo_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     if args.pr_diff:
         changed = _git_changed_files(resolved_root, args.pr_diff[0], args.pr_diff[1])
@@ -526,9 +489,7 @@ def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int
         print(f"Failed: found {len(issues)} documentation issue(s).")
         return 1
 
-    print(
-        f"Checked {len(MANAGED_ALL_DIRS)} directory READMEs and {len(TRACKED_ROOT_DOCS)} root docs: 0 issues."
-    )
+    print(f"Checked {len(MANAGED_ALL_DIRS)} directory READMEs and {len(TRACKED_ROOT_DOCS)} root docs: 0 issues.")
     return 0
 
 

@@ -7,7 +7,6 @@ import os
 import re
 import sys
 import tokenize
-from typing import List, Tuple
 
 SKIP_DIRS = {
     ".git",
@@ -26,7 +25,7 @@ SKIP_DIRS = {
     "outputs",
 }
 
-Violation = Tuple[int, str, str]
+Violation = tuple[int, str, str]
 
 
 def _snippet(text: str, max_len: int = 80) -> str:
@@ -36,7 +35,7 @@ def _snippet(text: str, max_len: int = 80) -> str:
     return single
 
 
-def check_python(raw: bytes) -> List[Violation]:
+def check_python(raw: bytes) -> list[Violation]:
     """Return violations for any Python `#` comment token.
 
     Args:
@@ -45,14 +44,14 @@ def check_python(raw: bytes) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     for tok in tokenize.tokenize(io.BytesIO(raw).readline):
         if tok.type == tokenize.COMMENT:
             violations.append((tok.start[0], "python-comment", _snippet(tok.string)))
     return violations
 
 
-def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
+def check_js_ts(text: str, is_dts: bool = False) -> list[Violation]:
     """Return violations for `//` or non-JSDoc `/* ... */` comments in JS/TS.
 
     Args:
@@ -62,11 +61,11 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     length = len(text)
     i = 0
     line = 1
-    brace_stack: List[dict] = []
+    brace_stack: list[dict] = []
     expect_regex = True
 
     regex_keywords = {
@@ -229,7 +228,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> List[Violation]:
     return violations
 
 
-def check_css(text: str, base_line: int = 1) -> List[Violation]:
+def check_css(text: str, base_line: int = 1) -> list[Violation]:
     """Return violations for `/* ... */` comments in CSS.
 
     Args:
@@ -239,7 +238,7 @@ def check_css(text: str, base_line: int = 1) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     length = len(text)
     i = 0
     line = base_line
@@ -274,7 +273,7 @@ def check_css(text: str, base_line: int = 1) -> List[Violation]:
     return violations
 
 
-def check_html_comments(text: str, base_line: int = 1) -> List[Violation]:
+def check_html_comments(text: str, base_line: int = 1) -> list[Violation]:
     """Return violations for `<!-- ... -->` comments in HTML/Vue templates.
 
     Args:
@@ -284,18 +283,18 @@ def check_html_comments(text: str, base_line: int = 1) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     for match in re.finditer(r"<!--[\s\S]*?-->", text):
         lineno = base_line + text.count("\n", 0, match.start())
         violations.append((lineno, "html-comment", _snippet(match.group(0))))
     return violations
 
 
-def _offset_violations(violations: List[Violation], offset: int) -> List[Violation]:
+def _offset_violations(violations: list[Violation], offset: int) -> list[Violation]:
     return [(ln + offset, kind, snip) for ln, kind, snip in violations]
 
 
-def check_vue(text: str) -> List[Violation]:
+def check_vue(text: str) -> list[Violation]:
     """Return comment violations across template, script, and style blocks in Vue SFCs.
 
     Args:
@@ -304,7 +303,7 @@ def check_vue(text: str) -> List[Violation]:
     Returns:
         Sorted list of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     pattern = re.compile(r"(<(script|style)\b[^>]*>)([\s\S]*?)(</\2>)", re.IGNORECASE)
     pos = 0
     for match in pattern.finditer(text):
@@ -328,7 +327,7 @@ def check_vue(text: str) -> List[Violation]:
     return violations
 
 
-def check_yaml(text: str) -> List[Violation]:
+def check_yaml(text: str) -> list[Violation]:
     """Return violations for YAML `#` comments and `#` comments inside block scalars.
 
     Args:
@@ -337,7 +336,7 @@ def check_yaml(text: str) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     block_indent: int | None = None
 
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
@@ -387,7 +386,7 @@ def check_yaml(text: str) -> List[Violation]:
     return violations
 
 
-def check_toml(text: str) -> List[Violation]:
+def check_toml(text: str) -> list[Violation]:
     """Return violations for `#` comments outside TOML string literals.
 
     Args:
@@ -396,7 +395,7 @@ def check_toml(text: str) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     length = len(text)
     i = 0
     line = 1
@@ -448,7 +447,7 @@ def check_toml(text: str) -> List[Violation]:
     return violations
 
 
-def check_shell_script(text: str) -> List[Violation]:
+def check_shell_script(text: str) -> list[Violation]:
     """Return violations for `#` comments in shell scripts (allowing line-1 shebang).
 
     Args:
@@ -457,7 +456,7 @@ def check_shell_script(text: str) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
         stripped = raw_line.lstrip()
         if lineno == 1 and stripped.startswith("#!"):
@@ -467,7 +466,7 @@ def check_shell_script(text: str) -> List[Violation]:
     return violations
 
 
-def check_line_hash(text: str, allow_inline: bool) -> List[Violation]:
+def check_line_hash(text: str, allow_inline: bool) -> list[Violation]:
     """Return violations for `#` comments in line-oriented config files.
 
     Args:
@@ -477,7 +476,7 @@ def check_line_hash(text: str, allow_inline: bool) -> List[Violation]:
     Returns:
         List of `(line, kind, snippet)` tuples.
     """
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
         stripped = raw_line.lstrip()
         if stripped.startswith("#"):
@@ -491,7 +490,7 @@ def check_line_hash(text: str, allow_inline: bool) -> List[Violation]:
     return violations
 
 
-def check_file(path: str, rel_path: str) -> List[Violation]:
+def check_file(path: str, rel_path: str) -> list[Violation]:
     """Dispatch comment checks according to file extension or basename.
 
     Args:
@@ -508,31 +507,31 @@ def check_file(path: str, rel_path: str) -> List[Violation]:
         with open(path, "rb") as file_obj:
             return check_python(file_obj.read())
     if ext in {".ts", ".js", ".mjs"}:
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_js_ts(file_obj.read(), is_dts=name.endswith(".d.ts"))
     if ext == ".vue":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_vue(file_obj.read())
     if ext == ".css":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_css(file_obj.read())
     if ext == ".html":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_html_comments(file_obj.read())
     if ext in {".yaml", ".yml"}:
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_yaml(file_obj.read())
     if ext == ".toml":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_toml(file_obj.read())
     if ext == ".sh":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_shell_script(file_obj.read())
     if name == "requirements.txt":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_line_hash(file_obj.read(), allow_inline=True)
     if name == ".gitignore":
-        with open(path, "r", encoding="utf-8") as file_obj:
+        with open(path, encoding="utf-8") as file_obj:
             return check_line_hash(file_obj.read(), allow_inline=False)
     return []
 

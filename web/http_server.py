@@ -8,7 +8,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -20,10 +20,10 @@ logger = logging.getLogger("web.server")
 
 
 def create_app(
-    config: Dict[str, Any],
+    config: dict[str, Any],
     event_bus: Any,
     paths: Any,
-    inference_sync: Optional[Any] = None,
+    inference_sync: Any | None = None,
 ) -> FastAPI:
     """创建 FastAPI 应用.
 
@@ -59,12 +59,10 @@ def create_app(
     app.state.ws_handler = ws_handler
     app.state.pipeline_state = pipeline_state
     app.state.inference_sync = inference_sync
-    ws_handler.set_state_refs(
-        config.get("duration", 0.0), pipeline_state, inference_sync
-    )
+    ws_handler.set_state_refs(config.get("duration", 0.0), pipeline_state, inference_sync)
 
     @app.post("/start")
-    async def start(request: Request) -> Dict[str, Any]:
+    async def start(request: Request) -> dict[str, Any]:
         """启动流水线（幂等：已在运行时拒绝重复启动）.
 
         Args:
@@ -93,19 +91,15 @@ def create_app(
         if inference_sync:
             inference_sync.reset()
 
-        event_bus.publish(
-            "pipeline.start", {"run_id": new_run_id}, timestamp=sig_time
-        )
+        event_bus.publish("pipeline.start", {"run_id": new_run_id}, timestamp=sig_time)
 
         pipeline_state["status"] = "running"
         client_host = request.client.host if request.client else "unknown"
-        logger.info(
-            f"启动信号已设置，run_id={new_run_id}，来源: {client_host}"
-        )
+        logger.info(f"启动信号已设置，run_id={new_run_id}，来源: {client_host}")
         return {"status": "started"}
 
     @app.post("/stop")
-    async def stop(request: Request) -> Dict[str, Any]:
+    async def stop(request: Request) -> dict[str, Any]:
         """停止流水线并清理 Redis 中残留的推理/模块/流水线状态.
 
         Args:
@@ -138,13 +132,11 @@ def create_app(
                 "data": {"reason": "user_stopped"},
             }
         )
-        logger.info(
-            f"收到主动停止请求，已终止 {stopped_count} 个运行中的推理子进程，显存与状态切回 idle"
-        )
+        logger.info(f"收到主动停止请求，已终止 {stopped_count} 个运行中的推理子进程，显存与状态切回 idle")
         return {"status": "stopped", "terminated_processes": stopped_count}
 
     @app.post("/reset")
-    async def reset(request: Request) -> Dict[str, Any]:
+    async def reset(request: Request) -> dict[str, Any]:
         """页面刷新时调用:kill 推理子进程 + 清空 Redis 状态 + 清 init 缓存.
 
         Args:
@@ -161,9 +153,7 @@ def create_app(
             inference_sync.reset()
         ws_handler.clear_vis_cache()
         pipeline_state["status"] = "idle"
-        logger.info(
-            f"页面刷新重置:已终止 {stopped_count} 个推理子进程,清空状态,切回 idle"
-        )
+        logger.info(f"页面刷新重置:已终止 {stopped_count} 个推理子进程,清空状态,切回 idle")
         return {"status": "reset", "terminated_processes": stopped_count}
 
     @app.websocket("/ws/data")
@@ -180,10 +170,7 @@ def create_app(
                 client_text = await websocket.receive_text()
                 try:
                     client_msg = json.loads(client_text)
-                    if (
-                        isinstance(client_msg, dict)
-                        and client_msg.get("type") == "playback_progress"
-                    ):
+                    if isinstance(client_msg, dict) and client_msg.get("type") == "playback_progress":
                         current_sec = client_msg.get("current_sec", 0.0)
                         ws_handler.update_playback_sec(current_sec)
                 except Exception:
@@ -209,9 +196,7 @@ def create_app(
             candidate = base_dir / "data/videos" / f"{name}.{ext}"
             if candidate.is_file():
                 return FileResponse(str(candidate), media_type="video/mp4")
-        return JSONResponse(
-            {"error": f"{prefix} video not found"}, status_code=404
-        )
+        return JSONResponse({"error": f"{prefix} video not found"}, status_code=404)
 
     @app.get("/api/video/front")
     async def get_video_front() -> Response:
@@ -232,7 +217,7 @@ def create_app(
         return await _video_response("pop", "camPOP")
 
     @app.get("/status")
-    async def status() -> Dict[str, Any]:
+    async def status() -> dict[str, Any]:
         """获取流水线状态与在线 WebSocket 客户端数.
 
         Returns:
@@ -244,7 +229,7 @@ def create_app(
         }
 
     @app.get("/api/config")
-    async def get_config() -> Dict[str, Any]:
+    async def get_config() -> dict[str, Any]:
         """获取运行时配置.
 
         Returns:
@@ -253,7 +238,7 @@ def create_app(
         return config
 
     @app.get("/api/modules")
-    async def get_modules() -> Dict[str, Any]:
+    async def get_modules() -> dict[str, Any]:
         """获取启用的模块配置.
 
         Returns:
@@ -275,9 +260,7 @@ def create_app(
                 已附加 Cache-Control/Pragma/Expires 响应头的文件响应.
             """
             response = await super().get_response(path, scope)
-            response.headers["Cache-Control"] = (
-                "no-cache, no-store, must-revalidate"
-            )
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
             return response

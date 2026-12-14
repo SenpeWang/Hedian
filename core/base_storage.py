@@ -6,7 +6,7 @@
 import json
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
 from core.path_manager import PathConfig
 
@@ -51,7 +51,7 @@ class BaseStorage:
         run_id: str,
         data: Any,
         indent: int = 2,
-        output_path: Optional[str] = None,
+        output_path: str | None = None,
     ) -> bool:
         """原子性地将数据保存为 JSON 文件.
 

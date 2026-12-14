@@ -5,9 +5,9 @@
 """
 
 from importlib import import_module
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
-_EXPORTS: Dict[str, Tuple[str, str]] = {
+_EXPORTS: dict[str, tuple[str, str]] = {
     "EventBus": ("core.event_bus", "EventBus"),
     "EventTopic": ("core.event_bus", "EventTopic"),
     "ConfigManager": ("core.config_manager", "ConfigManager"),
@@ -35,6 +35,6 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def __dir__() -> List[str]:
+def __dir__() -> list[str]:
     """返回包含延迟导出符号在内的模块属性列表."""
     return sorted(list(globals().keys()) + __all__)

@@ -48,9 +48,7 @@ class TestIdentityGazeToRulesIntegration(unittest.TestCase):
 
     def test_real_workstations_role_lock_away_and_gaze_violations(self) -> None:
         """从真实 workstations.json 加载工位驱动 RoleLock/StationMonitor 并落盘违规记录."""
-        repo_root = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         config = ConfigManager(os.path.join(repo_root, "config.yaml")).to_dict()
         paths = PathConfig.from_config(config, repo_root)
         scene = load_scene(config, paths.base_dir)
@@ -129,11 +127,7 @@ class TestIdentityGazeToRulesIntegration(unittest.TestCase):
                 events,
                 {"STATION_AWAY_VIOLATION", "PANEL_VIOLATION", "NO_OPERATOR_VIOLATION"},
             )
-            station_away = [
-                item
-                for item in saved["violations"]
-                if item["event"] == "STATION_AWAY_VIOLATION"
-            ][0]
+            station_away = [item for item in saved["violations"] if item["event"] == "STATION_AWAY_VIOLATION"][0]
             self.assertEqual(station_away["identity"], "ROAD1")
             self.assertEqual(station_away["duration"], 6.0)
 

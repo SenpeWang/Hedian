@@ -10,7 +10,8 @@ import logging
 import os
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 import redis
 
@@ -33,11 +34,11 @@ class FlowEvaluationManager:
         event_bus: EventBus,
         result_dir: str,
         fps: float = 30.0,
-        model_path: Optional[str] = None,
-        sync_fn: Optional[Callable[[str, Dict[str, Any]], None]] = None,
-        direct_fn: Optional[Callable[[str, Dict[str, Any]], None]] = None,
-        inference_fn: Optional[Callable[[str, Dict[str, Any]], None]] = None,
-        get_playback_sec_fn: Optional[Callable[[], float]] = None,
+        model_path: str | None = None,
+        sync_fn: Callable[[str, dict[str, Any]], None] | None = None,
+        direct_fn: Callable[[str, dict[str, Any]], None] | None = None,
+        inference_fn: Callable[[str, dict[str, Any]], None] | None = None,
+        get_playback_sec_fn: Callable[[], float] | None = None,
     ) -> None:
         """初始化流程评估编排器.
 
@@ -61,31 +62,23 @@ class FlowEvaluationManager:
         if model_path is None:
             model_path = "models/evaluation/Qwen3-8B"
 
-        redis_client = redis.Redis(
-            host="localhost", port=6379, db=0, decode_responses=True
-        )
-        self._data_extractor = FlowDataExtractor(
-            result_dir, redis_client=redis_client
-        )
+        redis_client = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
+        self._data_extractor = FlowDataExtractor(result_dir, redis_client=redis_client)
 
-        self._qwen_evaluator = QwenEvaluator(
-            model_path=model_path, eval_gpu=os.environ.get("_EVAL_GPU", "1")
-        )
+        self._qwen_evaluator = QwenEvaluator(model_path=model_path, eval_gpu=os.environ.get("_EVAL_GPU", "1"))
 
-        self._completed_flows: List[Dict[str, Any]] = []
-        self._segment_reports: List[Dict[str, Any]] = []
+        self._completed_flows: list[dict[str, Any]] = []
+        self._segment_reports: list[dict[str, Any]] = []
         self._lock = threading.Lock()
 
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
-        self._eval_futures: Dict[Any, concurrent.futures.Future] = {}
+        self._eval_futures: dict[Any, concurrent.futures.Future] = {}
         self._eval_lock = threading.Lock()
 
         self._qwen_dir = os.path.join(result_dir, "qwen")
         os.makedirs(self._qwen_dir, exist_ok=True)
 
-        self._event_bus.subscribe(
-            EventTopic.FLOW_STARTED, self._on_flow_started
-        )
+        self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
         self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
 
         logger.info("FlowEvaluationManager 初始化完成")
@@ -115,7 +108,7 @@ class FlowEvaluationManager:
             self._eval_futures.clear()
         logger.info("FlowEvaluationManager 已重置")
 
-    def _on_flow_started(self, event: Dict[str, Any]) -> None:
+    def _on_flow_started(self, event: dict[str, Any]) -> None:
         """处理流程开始事件.
 
         Args:
@@ -141,11 +134,9 @@ class FlowEvaluationManager:
                 },
             )
 
-        logger.info(
-            f"收到流程开始事件 flow_id={flow_id} type={flow_type} @{timestamp:.1f}s"
-        )
+        logger.info(f"收到流程开始事件 flow_id={flow_id} type={flow_type} @{timestamp:.1f}s")
 
-    def _on_flow_ended(self, event: Dict[str, Any]) -> None:
+    def _on_flow_ended(self, event: dict[str, Any]) -> None:
         """处理流程结束事件，启动后台异步评估流水线.
 
         Args:
@@ -176,14 +167,10 @@ class FlowEvaluationManager:
         with self._eval_lock:
             self._eval_futures[flow_id] = future
         future.add_done_callback(
-            lambda completed_future, flow_identifier=flow_id: (
-                self._on_pipeline_done(completed_future, flow_identifier)
-            )
+            lambda completed_future, flow_identifier=flow_id: self._on_pipeline_done(completed_future, flow_identifier)
         )
 
-    def _on_pipeline_done(
-        self, future: concurrent.futures.Future, flow_id: int
-    ) -> None:
+    def _on_pipeline_done(self, future: concurrent.futures.Future, flow_id: int) -> None:
         """后台单流程异步评估完成回调.
 
         Args:
@@ -202,7 +189,7 @@ class FlowEvaluationManager:
                 exc_info=True,
             )
 
-    def _process_flow_pipeline(self, flow: Dict[str, Any]) -> None:
+    def _process_flow_pipeline(self, flow: dict[str, Any]) -> None:
         """后台独立 Worker：等待模块 ➔ 提取事实 ➔ 大模型推理 ➔ 存盘推流.
 
         Args:
@@ -213,25 +200,19 @@ class FlowEvaluationManager:
         start_sec = float(flow.get("flow_start_sec", 0.0))
         end_sec = float(flow.get("flow_end_sec", start_sec))
 
-        logger.info(
-            f"[flow_id={flow_id}] 检查并等待各算法模块推理进度到达 {end_sec:.2f}s..."
-        )
-        voice_events, tracker_events, gaze_events, behavior_events = (
-            self._data_extractor.extract(
-                start_sec, end_sec, wait=True, timeout=90
-            )
+        logger.info(f"[flow_id={flow_id}] 检查并等待各算法模块推理进度到达 {end_sec:.2f}s...")
+        voice_events, tracker_events, gaze_events, behavior_events = self._data_extractor.extract(
+            start_sec, end_sec, wait=True, timeout=90
         )
 
-        flow_data: Dict[str, Any] = {
+        flow_data: dict[str, Any] = {
             "flow_id": flow_id,
             "flow_type": flow_type,
             "flow_start_sec": start_sec,
             "start_source": flow.get("start_source", "unknown"),
             "flow_end_sec": end_sec,
             "end_source": flow.get("end_source", "unknown"),
-            "flow_continue_sec": flow.get(
-                "flow_continue_sec", round(end_sec - start_sec, 2)
-            ),
+            "flow_continue_sec": flow.get("flow_continue_sec", round(end_sec - start_sec, 2)),
             "voice_events": voice_events,
             "tracker_events": tracker_events,
             "gaze_events": gaze_events,
@@ -247,9 +228,7 @@ class FlowEvaluationManager:
 
         flow_counts = self._get_flow_counts_by_type()
         total_flows = flow_counts.get(flow_type, 0)
-        logger.info(
-            f"[flow_id={flow_id}] 数据提取完毕，开始 Qwen 大模型推理（总数={total_flows}）..."
-        )
+        logger.info(f"[flow_id={flow_id}] 数据提取完毕，开始 Qwen 大模型推理（总数={total_flows}）...")
 
         eval_local_sec = end_sec or start_sec
         has_playback_waited = False
@@ -339,27 +318,23 @@ class FlowEvaluationManager:
                         "flow_type": report.get("flow_type"),
                         "score": report.get("score", 0),
                         "report_text": report.get("report_text", ""),
-                        "flow_continue_sec": flow_data.get(
-                            "flow_continue_sec"
-                        ),
+                        "flow_continue_sec": flow_data.get("flow_continue_sec"),
                     },
                 },
             )
 
-    def _get_flow_counts_by_type(self) -> Dict[str, int]:
+    def _get_flow_counts_by_type(self) -> dict[str, int]:
         """统计各流程类型的数量（最大 flow_id）.
 
         Returns:
             各流程类型的计数映射.
         """
         eval_dir = os.path.join(self._result_dir, "evaluation")
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         if not os.path.exists(eval_dir):
             return counts
         for filename in os.listdir(eval_dir):
-            if filename.startswith("extracted_") and filename.endswith(
-                ".json"
-            ):
+            if filename.startswith("extracted_") and filename.endswith(".json"):
                 name_start = len("extracted_")
                 name_end = len(filename) - len(".json")
                 name_part = filename[name_start:name_end]
@@ -379,8 +354,8 @@ class FlowEvaluationManager:
     def _save_flow_llm_response(
         self,
         flow_id: int,
-        report: Dict[str, Any],
-        flow_data: Dict[str, Any],
+        report: dict[str, Any],
+        flow_data: dict[str, Any],
     ) -> None:
         """保存单个 flow 的大模型评估完整数据.
 
@@ -405,9 +380,7 @@ class FlowEvaluationManager:
             output_filename = f"qwen_response_{flow_type}_{flow_id}.json"
             output_path = os.path.join(self._qwen_dir, output_filename)
             with open(output_path, "w", encoding="utf-8") as file_handle:
-                json.dump(
-                    output_data, file_handle, ensure_ascii=False, indent=2
-                )
+                json.dump(output_data, file_handle, ensure_ascii=False, indent=2)
             logger.info(f"单个 flow 评估结果已保存: {output_path}")
         except Exception as write_error:
             logger.error(
@@ -417,25 +390,19 @@ class FlowEvaluationManager:
 
     def _save_segment_reports(self) -> None:
         """保存汇总评估报告到 Qwen_segment_reports.json."""
-        summary_path = os.path.join(
-            self._qwen_dir, "Qwen_segment_reports.json"
-        )
+        summary_path = os.path.join(self._qwen_dir, "Qwen_segment_reports.json")
         try:
             with self._lock:
                 reports_list = list(self._segment_reports)
             with open(summary_path, "w", encoding="utf-8") as file_handle:
-                json.dump(
-                    reports_list, file_handle, ensure_ascii=False, indent=2
-                )
+                json.dump(reports_list, file_handle, ensure_ascii=False, indent=2)
             logger.info(f"汇总评估报告已保存，共 {len(reports_list)} 条")
         except Exception as write_error:
             logger.error(f"保存汇总评估报告失败: {write_error}", exc_info=True)
 
     def finalize(self) -> None:
         """流水线结束时等待所有后台流程评估完成并落盘汇总."""
-        logger.info(
-            "FlowEvaluationManager 执行 finalize 收尾，等待所有后台评估任务完成..."
-        )
+        logger.info("FlowEvaluationManager 执行 finalize 收尾，等待所有后台评估任务完成...")
         with self._eval_lock:
             active_futures = list(self._eval_futures.values())
         if active_futures:

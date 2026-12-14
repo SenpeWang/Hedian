@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from typing import Iterator, List, Optional, Tuple
+from collections.abc import Iterator
 
 import numpy as np
 
@@ -65,7 +65,7 @@ class PcmStream:
         sample_rate: int = SAMPLE_RATE,
         block_sec: float = DEFAULT_BLOCK_SEC,
         ffmpeg_bin: str = "ffmpeg",
-        extra_input_args: Optional[List[str]] = None,
+        extra_input_args: list[str] | None = None,
     ) -> None:
         """初始化流式音频源（不启动 ffmpeg）.
 
@@ -81,13 +81,11 @@ class PcmStream:
         self.block_sec = float(block_sec)
         self.ffmpeg_bin = str(ffmpeg_bin)
         self._extra_input_args = list(extra_input_args or [])
-        self._proc: Optional[subprocess.Popen] = None
-        self._block_samples = max(
-            1, int(round(self.block_sec * self.sample_rate))
-        )
+        self._proc: subprocess.Popen | None = None
+        self._block_samples = max(1, int(round(self.block_sec * self.sample_rate)))
         self.live = is_live_source(self.source)
 
-    def _build_command(self) -> List[str]:
+    def _build_command(self) -> list[str]:
         """组装 ffmpeg 命令：解码任意输入 → 16k 单声道 s16le → stdout.
 
         Returns:
@@ -165,7 +163,7 @@ class PcmStream:
         except Exception:
             pass
 
-    def __enter__(self) -> "PcmStream":
+    def __enter__(self) -> PcmStream:
         """进入 with 块: 打开音频流并返回自身.
 
         Returns:
@@ -203,10 +201,7 @@ class PcmStream:
                 raw = raw[:-1]
             if not raw:
                 continue
-            pcm = (
-                np.frombuffer(raw, dtype=np.int16).astype(np.float32)
-                / INT16_SCALE
-            )
+            pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / INT16_SCALE
             yield pcm
 
 
@@ -224,9 +219,7 @@ class PcmRing:
     超出部分按整块丢弃，保证内存与音频总时长无关。
     """
 
-    def __init__(
-        self, retain_sec: float, sample_rate: int = SAMPLE_RATE
-    ) -> None:
+    def __init__(self, retain_sec: float, sample_rate: int = SAMPLE_RATE) -> None:
         """初始化环形缓冲.
 
         Args:
@@ -235,13 +228,11 @@ class PcmRing:
         """
         self._retain = max(1.0, float(retain_sec))
         self._sr = int(sample_rate)
-        self._chunks: List[Tuple[float, np.ndarray]] = []
-        self._start_sec: Optional[float] = None
+        self._chunks: list[tuple[float, np.ndarray]] = []
+        self._start_sec: float | None = None
         self._end_sec: float = 0.0
 
-    def append(
-        self, pcm: np.ndarray, start_sec: Optional[float] = None
-    ) -> None:
+    def append(self, pcm: np.ndarray, start_sec: float | None = None) -> None:
         """追加一块 PCM，并按保留窗口裁剪历史.
 
         Args:
@@ -281,17 +272,13 @@ class PcmRing:
         Returns:
             一维 float32 采样数组；区间无有效数据时返回空数组.
         """
-        pieces: List[np.ndarray] = []
+        pieces: list[np.ndarray] = []
         for chunk_start, chunk in self._chunks:
             chunk_end = chunk_start + len(chunk) / self._sr
             if chunk_end <= start_sec or chunk_start >= end_sec:
                 continue
-            local_start = int(
-                round((max(start_sec, chunk_start) - chunk_start) * self._sr)
-            )
-            local_end = int(
-                round((min(end_sec, chunk_end) - chunk_start) * self._sr)
-            )
+            local_start = int(round((max(start_sec, chunk_start) - chunk_start) * self._sr))
+            local_end = int(round((min(end_sec, chunk_end) - chunk_start) * self._sr))
             local_start = max(0, min(local_start, len(chunk)))
             local_end = max(0, min(local_end, len(chunk)))
             if local_end > local_start:

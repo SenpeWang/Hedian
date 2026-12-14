@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 
 from core.base_storage import BaseStorage
 
@@ -28,7 +28,7 @@ class IdentityStorage(BaseStorage):
         """
         super().__init__(paths, "identity")
 
-    def save_key_moments(self, run_id: str, events: List[Dict[str, Any]]) -> bool:
+    def save_key_moments(self, run_id: str, events: list[dict[str, Any]]) -> bool:
         """保存关键事件列表（前端时间轴与评估层读取的主产物）.
 
         Args:
@@ -45,7 +45,7 @@ class IdentityStorage(BaseStorage):
         }
         return self._save_json_atomic(KEY_MOMENTS_FILENAME, run_id, payload)
 
-    def save_away_events(self, run_id: str, events: List[Dict[str, Any]]) -> bool:
+    def save_away_events(self, run_id: str, events: list[dict[str, Any]]) -> bool:
         """保存离岗明细（便于人工回溯，非评估层必需）.
 
         Args:
@@ -65,7 +65,7 @@ class IdentityStorage(BaseStorage):
     def save_role_info(
         self,
         run_id: str,
-        roles: Dict[str, Any],
+        roles: dict[str, Any],
         room_id: str,
     ) -> bool:
         """保存最后一次身份/工位快照.

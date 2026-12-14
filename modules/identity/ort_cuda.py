@@ -19,11 +19,10 @@ import ctypes
 import glob
 import logging
 import os
-from typing import Set
 
 logger = logging.getLogger("module.identity.ort_cuda")
 
-_LOADED: Set[str] = set()
+_LOADED: set[str] = set()
 
 
 def preload_cuda_libs() -> int:

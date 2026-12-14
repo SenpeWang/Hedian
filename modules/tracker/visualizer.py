@@ -1,13 +1,11 @@
 """MOT 跟踪可视化模块：在视频帧上绘制人员边界框、全局 ID 与身份标签."""
 
-from typing import Dict, List, Optional
-
 import cv2
 import numpy as np
 
 from modules.tracker.multi_object_tracker import STrack
 
-IDENTITY_COLORS: Dict[str, tuple] = {
+IDENTITY_COLORS: dict[str, tuple] = {
     "LEADER": (0, 0, 255),
     "ROAD1": (0, 255, 0),
     "ROAD2": (0, 200, 0),
@@ -17,7 +15,7 @@ AWAY_COLOR: tuple = (0, 0, 255)
 LEAVING_COLOR: tuple = (0, 165, 255)
 
 
-def _status_overlay(station: Optional[dict]) -> Optional[str]:
+def _status_overlay(station: dict | None) -> str | None:
     """由在岗快照生成头顶状态文案.
 
     Args:
@@ -38,9 +36,9 @@ def _status_overlay(station: Optional[dict]) -> Optional[str]:
 
 def draw_tracks(
     frame: np.ndarray,
-    tracks: List[STrack],
-    identity_map: Optional[Dict[str, int]] = None,
-    station_map: Optional[Dict[str, dict]] = None,
+    tracks: list[STrack],
+    identity_map: dict[str, int] | None = None,
+    station_map: dict[str, dict] | None = None,
 ) -> np.ndarray:
     """在视频帧上绘制目标跟踪框与人员身份标识.
 
@@ -65,11 +63,7 @@ def draw_tracks(
 
         station = (station_map or {}).get(identity) if identity else None
         is_away = bool(station and station.get("away"))
-        is_leaving = bool(
-            station
-            and not is_away
-            and float(station.get("away_sec") or 0.0) > 0.0
-        )
+        is_leaving = bool(station and not is_away and float(station.get("away_sec") or 0.0) > 0.0)
 
         if is_away:
             box_color = AWAY_COLOR

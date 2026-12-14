@@ -4,9 +4,8 @@
 """
 
 import logging
-from pathlib import Path
 import time
-from typing import Dict, List, Optional
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -16,7 +15,6 @@ from core.event_bus import EventBus, EventTopic
 from core.inference_stream import InferenceStream
 from core.path_manager import PathConfig
 from core.vis_encoder import VisEncoder
-
 from modules.behavior.hand_raiser import HandRaiser
 from modules.behavior.storage_behavior import BehaviorStorage
 from modules.gaze.gaze_module import GazeModule
@@ -35,9 +33,7 @@ MAX_REASONABLE_FPS = 240.0
 _DEFAULT_DET_WEIGHTS = "yolo11_MOT.pt"
 _DEFAULT_DET_POSE = "yolo26s-pose.pt"
 _DEFAULT_HEAD_MODEL = "yolov8n_head.onnx"
-_DEFAULT_GAZE_MODEL = (
-    "gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx"
-)
+_DEFAULT_GAZE_MODEL = "gazelle_dinov3_vits16plus_finetuned_1x3x640x640_1xNx4.onnx"
 
 
 class TrackerModule(BaseModule):
@@ -62,18 +58,18 @@ class TrackerModule(BaseModule):
             inference_stream: 前端推理流推送通道.
         """
         super().__init__(event_bus, config, paths, inference_stream)
-        self._detector: Optional[ObjectDetector] = None
-        self._tracker: Optional[MultiObjectTracker] = None
-        self._hand_raiser: Optional[HandRaiser] = None
-        self._gaze_processor: Optional[GazeModule] = None
-        self._result_storage: Optional[TrackerStorage] = None
-        self._events: List[Dict] = []
-        self._identity_map: Dict[str, int] = {}
-        self._scene: Optional[SceneConfig] = None
-        self._identity_monitor: Optional[IdentityMonitor] = None
-        self._identity_storage: Optional[IdentityStorage] = None
-        self._vis_encoder: Optional[VisEncoder] = None
-        self._last_supervision_states: Dict[str, str] = {}
+        self._detector: ObjectDetector | None = None
+        self._tracker: MultiObjectTracker | None = None
+        self._hand_raiser: HandRaiser | None = None
+        self._gaze_processor: GazeModule | None = None
+        self._result_storage: TrackerStorage | None = None
+        self._events: list[dict] = []
+        self._identity_map: dict[str, int] = {}
+        self._scene: SceneConfig | None = None
+        self._identity_monitor: IdentityMonitor | None = None
+        self._identity_storage: IdentityStorage | None = None
+        self._vis_encoder: VisEncoder | None = None
+        self._last_supervision_states: dict[str, str] = {}
         self._supervision_active: bool = False
 
     @property
@@ -113,9 +109,7 @@ class TrackerModule(BaseModule):
                 img_size=detection_config.get("img_size", 640),
             )
 
-            self._tracker = MultiObjectTracker(
-                workstations=self._scene.anchors or None
-            )
+            self._tracker = MultiObjectTracker(workstations=self._scene.anchors or None)
 
             identity_config = self.config.get("identity", {}) or {}
             if identity_config.get("embedded", False):
@@ -155,9 +149,7 @@ class TrackerModule(BaseModule):
                     config=gaze_config,
                     inference_fn=self.push_display,
                     event_bus=self.event_bus,
-                    progress_fn=lambda current, total: (
-                        self.inference_stream.update_module_time("gaze", current)
-                    ),
+                    progress_fn=lambda current, total: self.inference_stream.update_module_time("gaze", current),
                     paths=self.paths,
                 )
             else:
@@ -175,15 +167,9 @@ class TrackerModule(BaseModule):
 
             self._result_storage = TrackerStorage(self.paths)
 
-            self.event_bus.subscribe(
-                EventTopic.FLOW_STARTED, self._on_flow_started
-            )
-            self.event_bus.subscribe(
-                EventTopic.FLOW_ENDED, self._on_flow_ended
-            )
-            self.event_bus.subscribe(
-                EventTopic.RULE_KEY_MOMENT, self._on_rule_key_moment
-            )
+            self.event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
+            self.event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
+            self.event_bus.subscribe(EventTopic.RULE_KEY_MOMENT, self._on_rule_key_moment)
 
             self._borrowed_sources = {"behavior"}
             self._independent_progress_sources = {"gaze"}
@@ -204,15 +190,9 @@ class TrackerModule(BaseModule):
         try:
             if not video_path:
                 video_path = str(
-                    self.paths.base_dir
-                    / self.config.get("videos", {}).get(
-                        "front", "data/videos/camFRONT.mpg"
-                    )
+                    self.paths.base_dir / self.config.get("videos", {}).get("front", "data/videos/camFRONT.mpg")
                 )
-            elif (
-                not Path(video_path).is_absolute()
-                and not Path(video_path).exists()
-            ):
+            elif not Path(video_path).is_absolute() and not Path(video_path).exists():
                 video_path = str(self.paths.base_dir / video_path)
 
             video_capture = cv2.VideoCapture(video_path)
@@ -222,16 +202,11 @@ class TrackerModule(BaseModule):
 
             raw_fps = video_capture.get(cv2.CAP_PROP_FPS)
             if not raw_fps or raw_fps <= 0:
-                raise RuntimeError(
-                    f"读取 front 视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率"
-                )
+                raise RuntimeError(f"读取 front 视频帧率失败(CAP_PROP_FPS={raw_fps}), 不使用默认帧率")
             fps = float(raw_fps)
             if fps > MAX_REASONABLE_FPS:
                 fallback_fps = float(self.config.get("fps", 30.0))
-                logger.warning(
-                    f"front 视频帧率异常(CAP_PROP_FPS={fps}), "
-                    f"回退配置帧率 {fallback_fps}"
-                )
+                logger.warning(f"front 视频帧率异常(CAP_PROP_FPS={fps}), 回退配置帧率 {fallback_fps}")
                 fps = fallback_fps
             total_frames = int(video_capture.get(cv2.CAP_PROP_FRAME_COUNT))
             frame_count = 0
@@ -253,11 +228,9 @@ class TrackerModule(BaseModule):
                 redis_db=self.config.get("redis_db", 0),
             )
 
-            self.push_display(
-                "video_start", {"localSec": 0, "tag": "start", "data": {}}
-            )
+            self.push_display("video_start", {"localSec": 0, "tag": "start", "data": {}})
 
-            tracks: List[STrack] = []
+            tracks: list[STrack] = []
 
             while True:
                 frame_read_success, frame = video_capture.read()
@@ -277,20 +250,14 @@ class TrackerModule(BaseModule):
                     },
                 )
 
-                high_conf_detections, low_conf_detections = (
-                    self._detector.detect_two_thresholds(frame)
-                )
+                high_conf_detections, low_conf_detections = self._detector.detect_two_thresholds(frame)
                 detections = high_conf_detections + low_conf_detections
 
                 tracks = self._tracker.track(frame, detections)
 
                 if self._identity_monitor is not None:
-                    locked = self._identity_monitor.process_frame(
-                        frame, tracks, timestamp
-                    )
-                    role_map = {
-                        role: tid for role, tid in locked.items() if tid is not None
-                    }
+                    locked = self._identity_monitor.process_frame(frame, tracks, timestamp)
+                    role_map = {role: tid for role, tid in locked.items() if tid is not None}
                     self._tracker.identity_map = dict(role_map)
                     self._tracker.identities_assigned = bool(role_map)
                     tid_to_role = {tid: role for role, tid in role_map.items()}
@@ -299,9 +266,7 @@ class TrackerModule(BaseModule):
 
                     if role_map != self._identity_map:
                         self._identity_map = role_map
-                        roles_formatted = ",".join(
-                            f"{role}:{tid}" for role, tid in role_map.items()
-                        )
+                        roles_formatted = ",".join(f"{role}:{tid}" for role, tid in role_map.items())
                         if role_map:
                             role_record = {
                                 "localSec": round(timestamp, 2),
@@ -310,9 +275,7 @@ class TrackerModule(BaseModule):
                                 "identities": dict(role_map),
                             }
                             self._events.append(dict(role_record))
-                            self._identity_monitor.events.append(
-                                dict(role_record)
-                            )
+                            self._identity_monitor.events.append(dict(role_record))
                         self.push_display(
                             "identity",
                             {
@@ -354,24 +317,15 @@ class TrackerModule(BaseModule):
                             },
                             timestamp=float(record["localSec"]),
                         )
-                elif (
-                    not self._tracker.identities_assigned
-                    and self._tracker.initialized
-                    and len(tracks) >= 2
-                ):
+                elif not self._tracker.identities_assigned and self._tracker.initialized and len(tracks) >= 2:
                     self._tracker.assign_identities(tracks)
 
-                if (
-                    self._identity_monitor is None
-                    and self._tracker.identities_assigned
-                    and not identities_broadcasted
-                ):
+                if self._identity_monitor is None and self._tracker.identities_assigned and not identities_broadcasted:
                     identities_broadcasted = True
                     self._identity_map = dict(self._tracker.identity_map)
 
                     roles_formatted = ",".join(
-                        f"{role_name}:{track_id}"
-                        for role_name, track_id in self._identity_map.items()
+                        f"{role_name}:{track_id}" for role_name, track_id in self._identity_map.items()
                     )
                     self._events.append(
                         {
@@ -381,12 +335,8 @@ class TrackerModule(BaseModule):
                         }
                     )
                     if self._result_storage:
-                        self._result_storage.save_key_moments(
-                            self._run_id, self._events
-                        )
-                        self._result_storage.save_role_info(
-                            self._run_id, self._identity_map
-                        )
+                        self._result_storage.save_key_moments(self._run_id, self._events)
+                        self._result_storage.save_role_info(self._run_id, self._identity_map)
 
                     self.push_display(
                         "tracking",
@@ -404,9 +354,7 @@ class TrackerModule(BaseModule):
                     )
                     logger.info(f"工位身份分配完成: {self._identity_map}")
 
-                raised_targets = self._hand_raiser.check(
-                    frame, tracks, frame_count
-                )
+                raised_targets = self._hand_raiser.check(frame, tracks, frame_count)
                 for track_id, identity in raised_targets:
                     BehaviorStorage(self.paths).report_hand_raise(
                         self.event_bus,
@@ -424,13 +372,8 @@ class TrackerModule(BaseModule):
                         frame,
                     )
 
-                    tag_label = (
-                        f"身份={identity}" if identity else "未分配身份"
-                    )
-                    logger.info(
-                        f"举手检测: {tag_label} "
-                        f"(track_id={track_id}) @{timestamp:.1f}s"
-                    )
+                    tag_label = f"身份={identity}" if identity else "未分配身份"
+                    logger.info(f"举手检测: {tag_label} (track_id={track_id}) @{timestamp:.1f}s")
 
                 if frame_count % 30 == 0:
                     self._monitor_distance(timestamp)
@@ -438,29 +381,19 @@ class TrackerModule(BaseModule):
 
                 try:
                     if self._gaze_processor:
-                        annotated_frame = self._gaze_processor.process_frame(
-                            frame, timestamp, frame_count
-                        )
+                        annotated_frame = self._gaze_processor.process_frame(frame, timestamp, frame_count)
                     else:
                         annotated_frame = frame.copy()
                     annotated_frame = draw_tracks(
                         annotated_frame,
                         tracks,
                         self._identity_map,
-                        (
-                            self._identity_monitor.snapshot
-                            if self._identity_monitor is not None
-                            else None
-                        ),
+                        (self._identity_monitor.snapshot if self._identity_monitor is not None else None),
                     )
                     self._draw_distance_lines(annotated_frame)
-                    for track_id, identity in raised_targets:
+                    for track_id, _identity in raised_targets:
                         track = next(
-                            (
-                                candidate
-                                for candidate in tracks
-                                if candidate.track_id == track_id
-                            ),
+                            (candidate for candidate in tracks if candidate.track_id == track_id),
                             None,
                         )
                         if track is not None:
@@ -480,14 +413,8 @@ class TrackerModule(BaseModule):
                     logger.warning(f"视觉帧叠加失败: {vis_error}")
 
                 if frame_count % 300 == 0:
-                    percentage = (
-                        frame_count * 100 // total_frames
-                        if total_frames
-                        else 0
-                    )
-                    logger.info(
-                        f"{frame_count}/{total_frames}帧 {percentage}%"
-                    )
+                    percentage = frame_count * 100 // total_frames if total_frames else 0
+                    logger.info(f"{frame_count}/{total_frames}帧 {percentage}%")
 
             if self._identity_monitor is not None:
                 self._identity_monitor.close(timestamp)
@@ -506,9 +433,7 @@ class TrackerModule(BaseModule):
                             "identity": record.get("identity"),
                             "event": record.get("event"),
                             "duration_sec": record.get("duration_sec"),
-                            "room_id": (
-                                self._scene.room_id if self._scene else ""
-                            ),
+                            "room_id": (self._scene.room_id if self._scene else ""),
                         },
                         timestamp=float(record["localSec"]),
                     )
@@ -532,12 +457,8 @@ class TrackerModule(BaseModule):
         if self._gaze_processor is not None:
             self._gaze_processor.save_results(run_id)
         if self._identity_monitor is not None and self._identity_storage is not None:
-            self._identity_storage.save_key_moments(
-                run_id, self._identity_monitor.events
-            )
-            self._identity_storage.save_away_events(
-                run_id, self._identity_monitor.away_events
-            )
+            self._identity_storage.save_key_moments(run_id, self._identity_monitor.events)
+            self._identity_storage.save_away_events(run_id, self._identity_monitor.away_events)
             self._identity_storage.save_role_info(
                 run_id,
                 self._identity_monitor.snapshot,
@@ -555,9 +476,7 @@ class TrackerModule(BaseModule):
         if payload.get("flow_type") == "supervision":
             self._supervision_active = True
             flow_start_timestamp = payload.get("flow_start_sec", 0)
-            logger.info(
-                f"Tracker: 监护制流程开始 @{flow_start_timestamp:.1f}s"
-            )
+            logger.info(f"Tracker: 监护制流程开始 @{flow_start_timestamp:.1f}s")
 
     def _on_flow_ended(self, event: dict) -> None:
         """订阅 FLOW_ENDED：流程结束时触发，载荷位于 "data" 键.
@@ -593,13 +512,9 @@ class TrackerModule(BaseModule):
         )
         if self._result_storage:
             self._result_storage.save_key_moments(self._run_id, self._events)
-        logger.debug(
-            f"Tracker 接收 RULE_KEY_MOMENT: {key_moment} @{timestamp:.1f}s"
-        )
+        logger.debug(f"Tracker 接收 RULE_KEY_MOMENT: {key_moment} @{timestamp:.1f}s")
 
-    def update_progress(
-        self, current: float, total: Optional[float] = None
-    ) -> None:
+    def update_progress(self, current: float, total: float | None = None) -> None:
         """更新 tracker 进度并推送 gaze 前端进度条.
 
         Args:
@@ -641,15 +556,9 @@ class TrackerModule(BaseModule):
             target = self._tracker.get_track_by_identity(road_name)
             if not target:
                 continue
-            distance = float(
-                np.linalg.norm(leader.get_center() - target.get_center())
-            )
-            dist_close = self.config.get("supervision", {}).get(
-                "dist_close_px", 200
-            )
-            dist_near = self.config.get("supervision", {}).get(
-                "dist_near_px", 560
-            )
+            distance = float(np.linalg.norm(leader.get_center() - target.get_center()))
+            dist_close = self.config.get("supervision", {}).get("dist_close_px", 200)
+            dist_near = self.config.get("supervision", {}).get("dist_near_px", 560)
 
             if distance <= dist_close:
                 state_label = "监护中"
@@ -687,9 +596,7 @@ class TrackerModule(BaseModule):
                     timestamp=timestamp,
                 )
 
-    def _monitor_headcount(
-        self, timestamp: float, tracks: List[STrack]
-    ) -> None:
+    def _monitor_headcount(self, timestamp: float, tracks: list[STrack]) -> None:
         """人数监控：人数变化时推送，无人值守时保存 key_moment.
 
         Args:
@@ -710,9 +617,7 @@ class TrackerModule(BaseModule):
 
         if people_count == 1:
             people_data["data"]["state"] = "主控室仅有1人"
-            people_data["data"][
-                "state_alert"
-            ] = "提醒：当前主控室只有一人，请注意安全！"
+            people_data["data"]["state_alert"] = "提醒：当前主控室只有一人，请注意安全！"
             self.push_display("tracking", people_data)
         elif people_count < 1:
             people_data["data"]["state"] = "主控室无人值守"
@@ -730,9 +635,7 @@ class TrackerModule(BaseModule):
                 }
             )
             if self._result_storage:
-                self._result_storage.save_key_moments(
-                    self._run_id, self._events
-                )
+                self._result_storage.save_key_moments(self._run_id, self._events)
             self.push_event(
                 EventTopic.TRACKER_HEADCOUNT,
                 {

@@ -11,7 +11,7 @@
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
@@ -22,7 +22,7 @@ logger = logging.getLogger("rules.info_notice")
 class InfoNoticeRule(FlowRule):
     """信息通报制度."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """初始化信息通报制度.
 
         Args:
@@ -55,9 +55,7 @@ class InfoNoticeRule(FlowRule):
         """
         self._event_bus = event_bus
         event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
-        event_bus.subscribe(
-            EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised
-        )
+        event_bus.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
         event_bus.subscribe(EventTopic.GAZE_ATTENTION, self._on_gaze_status)
 
     def _start_flow(self, timestamp: float, source: str) -> None:
@@ -79,13 +77,10 @@ class InfoNoticeRule(FlowRule):
         self._begin_flow(timestamp, {"start_source": source})
 
         logger.info(
-            f"信息通报流程开始 flow_id={self._flow_id} @{timestamp:.1f}s "
-            f"伴随举手={has_hand_raise} source={source}"
+            f"信息通报流程开始 flow_id={self._flow_id} @{timestamp:.1f}s 伴随举手={has_hand_raise} source={source}"
         )
 
-    def _close_flow(
-        self, timestamp: float = 0, source: str = "unknown"
-    ) -> Optional[Dict[str, Any]]:
+    def _close_flow(self, timestamp: float = 0, source: str = "unknown") -> dict[str, Any] | None:
         """关闭信息通报流程并发布 FLOW_ENDED 事件.
 
         Args:
@@ -105,16 +100,13 @@ class InfoNoticeRule(FlowRule):
             extra={"content_checklist": dict(self._checklist)},
         )
 
-        logger.info(
-            f"信息通报流程结束 flow_id={closing_flow_id} "
-            f"@{timestamp:.1f}s source={source}"
-        )
+        logger.info(f"信息通报流程结束 flow_id={closing_flow_id} @{timestamp:.1f}s source={source}")
 
         self._last_hand_raise_ts = -999.0
 
         return flow
 
-    def _on_hand_raised(self, event: Dict[str, Any]) -> None:
+    def _on_hand_raised(self, event: dict[str, Any]) -> None:
         """处理 Behavior 举手（BEHAVIOR_HAND_RAISED 事件流）.
 
         payload={localSec, operator}.
@@ -126,11 +118,9 @@ class InfoNoticeRule(FlowRule):
         timestamp = payload.get("localSec", event.get("ts", 0))
 
         self._last_hand_raise_ts = timestamp
-        logger.debug(
-            f"信息通报: 收到举手事件 @{timestamp:.1f}s（单独举手不触发信息通报流程）"
-        )
+        logger.debug(f"信息通报: 收到举手事件 @{timestamp:.1f}s（单独举手不触发信息通报流程）")
 
-    def _on_voice_intent(self, event: Dict[str, Any]) -> None:
+    def _on_voice_intent(self, event: dict[str, Any]) -> None:
         """处理语音事件（事件流仅包含 localSec 和 key_moment 字段）.
 
         Args:
@@ -143,30 +133,24 @@ class InfoNoticeRule(FlowRule):
             return
 
         if self._active and timestamp - self._flow_start_sec > 180.0:
-            logger.warning(
-                f"信息通报流程超时未结束，自动关闭 flow_id={self._flow_id}"
-            )
+            logger.warning(f"信息通报流程超时未结束，自动关闭 flow_id={self._flow_id}")
             self._close_flow(timestamp, source="timeout")
             return
 
         if key_moment in ["信息通报", "信息通告"]:
-            logger.debug(
-                f"信息通报: 收到信息通报语音事件 @{timestamp:.1f}s，开始流程"
-            )
+            logger.debug(f"信息通报: 收到信息通报语音事件 @{timestamp:.1f}s，开始流程")
             self._start_flow(timestamp, source="voice")
         elif key_moment in ["通报完毕", "通告完毕"]:
             if self._active:
                 self._checklist["shout_finished"] = True
-                logger.info(
-                    f"信息通报: 喊出'通报完毕' @{timestamp:.1f}s，流程结束"
-                )
+                logger.info(f"信息通报: 喊出'通报完毕' @{timestamp:.1f}s，流程结束")
                 self._close_flow(timestamp, source="normal_end")
         elif key_moment == "收到":
             if self._active:
                 self._checklist["received_acknowledged"] = True
                 logger.info(f"信息通报: 收到'收到'语音回应 @{timestamp:.1f}s")
 
-    def _on_gaze_status(self, event: Dict[str, Any]) -> None:
+    def _on_gaze_status(self, event: dict[str, Any]) -> None:
         """处理 Gaze 关注度状态（GAZE_ATTENTION 事件流）.
 
         payload={localSec, has_turned, displacement, ...}.

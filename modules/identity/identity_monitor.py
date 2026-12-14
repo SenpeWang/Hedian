@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 
@@ -30,8 +29,8 @@ class IdentityMonitor:
     def __init__(
         self,
         scene: SceneConfig,
-        face_config: Optional[dict] = None,
-        lock_config: Optional[dict] = None,
+        face_config: dict | None = None,
+        lock_config: dict | None = None,
         away_hold_sec: float = 2.0,
     ) -> None:
         """初始化.
@@ -47,18 +46,18 @@ class IdentityMonitor:
         self._lock_config = lock_config or {}
         self._away_hold = float(away_hold_sec)
 
-        self._face: Optional[FaceRecognizer] = None
-        self._lock: Optional[RoleLock] = None
-        self._station: Optional[StationMonitor] = None
+        self._face: FaceRecognizer | None = None
+        self._lock: RoleLock | None = None
+        self._station: StationMonitor | None = None
 
-        self._emb_cache: Dict[int, Tuple[float, Optional[np.ndarray]]] = {}
+        self._emb_cache: dict[int, tuple[float, np.ndarray | None]] = {}
         self._verify_interval = float(self._face_config.get("verify_interval_sec", 0.5))
 
-        self.identity_map: Dict[str, Optional[int]] = {role: None for role in ROLES}
-        self.events: List[dict] = []
-        self.away_events: List[dict] = []
-        self.snapshot: Dict[str, dict] = {}
-        self._queue: List[dict] = []
+        self.identity_map: dict[str, int | None] = {role: None for role in ROLES}
+        self.events: list[dict] = []
+        self.away_events: list[dict] = []
+        self.snapshot: dict[str, dict] = {}
+        self._queue: list[dict] = []
 
     def initialize(self) -> bool:
         """构建人脸识别器、锁定器与在岗状态机.
@@ -67,15 +66,13 @@ class IdentityMonitor:
             初始化成功返回 True.
         """
         try:
-            polygons_px: Dict[str, list] = {}
+            polygons_px: dict[str, list] = {}
             for role in ROLES:
                 pts = self._scene.polygon_px(role)
                 if pts:
                     polygons_px[role] = pts
             if not polygons_px:
-                logger.warning(
-                    "机室 %s 未配置工位多边形，在岗判定不生效", self._scene.room_id
-                )
+                logger.warning("机室 %s 未配置工位多边形，在岗判定不生效", self._scene.room_id)
 
             if self._face_config.get("enabled", True):
                 self._face = FaceRecognizer(
@@ -105,7 +102,9 @@ class IdentityMonitor:
             self._station = StationMonitor(polygons_px, away_hold_sec=self._away_hold)
             logger.info(
                 "身份监控组件就绪：机室=%s 工位多边形=%d 人脸=%s",
-                self._scene.room_id, len(polygons_px), "开" if self._face else "关",
+                self._scene.room_id,
+                len(polygons_px),
+                "开" if self._face else "关",
             )
             return True
         except Exception as exc:
@@ -117,15 +116,13 @@ class IdentityMonitor:
         """是否已建立任一角色底库."""
         return bool(self._lock and any(self._lock.has_templates(r) for r in ROLES))
 
-    def template_counts(self) -> Dict[str, int]:
+    def template_counts(self) -> dict[str, int]:
         """返回各角色底库模板条数（用于面板/日志）."""
         if self._lock is None:
             return {role: 0 for role in ROLES}
         return {role: len(self._lock.templates.get(role) or []) for role in ROLES}
 
-    def process_frame(
-        self, frame: np.ndarray, tracks, timestamp: float
-    ) -> Dict[str, Optional[int]]:
+    def process_frame(self, frame: np.ndarray, tracks, timestamp: float) -> dict[str, int | None]:
         """处理单帧.
 
         Args:
@@ -161,7 +158,7 @@ class IdentityMonitor:
         for event in self._station.close(timestamp):
             self._record_event(event)
 
-    def drain_events(self) -> List[dict]:
+    def drain_events(self) -> list[dict]:
         """取走本帧累积的新事件.
 
         Returns:
@@ -170,10 +167,10 @@ class IdentityMonitor:
         queued, self._queue = self._queue, []
         return queued
 
-    def _build_people(self, frame, tracks, timestamp: float) -> List[dict]:
+    def _build_people(self, frame, tracks, timestamp: float) -> list[dict]:
         """整理身份锁定输入，按节流缓存人脸特征."""
-        people: List[dict] = []
-        alive: Set[int] = set()
+        people: list[dict] = []
+        alive: set[int] = set()
         locked_tids = {int(t) for t in self.identity_map.values() if t is not None}
         need_verify_all = any(t is None for t in self.identity_map.values())
 
@@ -190,17 +187,15 @@ class IdentityMonitor:
                 else:
                     emb = self._face.extract(frame, box)
                     self._emb_cache[tid] = (timestamp, emb)
-            people.append(
-                {"tid": tid, "box": box, "center": (float(cx), float(cy)), "emb": emb}
-            )
+            people.append({"tid": tid, "box": box, "center": (float(cx), float(cy)), "emb": emb})
         for tid in list(self._emb_cache.keys()):
             if tid not in alive:
                 self._emb_cache.pop(tid, None)
         return people
 
-    def _centers(self, tracks) -> Dict[str, Optional[tuple]]:
+    def _centers(self, tracks) -> dict[str, tuple | None]:
         """按已锁定身份取角色对应的人体中心点."""
-        centers: Dict[str, Optional[tuple]] = {role: None for role in ROLES}
+        centers: dict[str, tuple | None] = {role: None for role in ROLES}
         for track in tracks:
             tid = int(track.track_id)
             for role, locked_tid in self.identity_map.items():
@@ -209,19 +204,13 @@ class IdentityMonitor:
                     centers[role] = (float(cx), float(cy))
         return centers
 
-    def _build_snapshot(
-        self, timestamp: float, centers: Dict[str, Optional[tuple]]
-    ) -> Dict[str, dict]:
+    def _build_snapshot(self, timestamp: float, centers: dict[str, tuple | None]) -> dict[str, dict]:
         """生成前端面板所需的状态快照."""
-        snapshot: Dict[str, dict] = {}
+        snapshot: dict[str, dict] = {}
         for role in ROLES:
             center = centers.get(role)
-            on_station = (
-                self._station.is_on_station(role, center) if self._station else False
-            )
-            away_sec = (
-                self._station.away_seconds(role, timestamp) if self._station else 0.0
-            )
+            on_station = self._station.is_on_station(role, center) if self._station else False
+            away_sec = self._station.away_seconds(role, timestamp) if self._station else 0.0
             snapshot[role] = {
                 "tid": self.identity_map.get(role),
                 "on_station": on_station,
@@ -253,9 +242,7 @@ class IdentityMonitor:
                     item["duration_sec"] = event.get("duration")
                     break
             key_moment = (
-                f"{cn}返岗（离岗 {event.get('duration')}s）"
-                if event.get("duration") is not None
-                else f"{cn}返岗"
+                f"{cn}返岗（离岗 {event.get('duration')}s）" if event.get("duration") is not None else f"{cn}返岗"
             )
             moment_ts = float(event["end"] or event["start"])
 

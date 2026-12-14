@@ -13,7 +13,8 @@ behavior_module 等模块复用。
 
 import logging
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -23,9 +24,9 @@ logger = logging.getLogger("module.behavior.utils")
 
 
 def point_to_segment_distance(
-    point: Tuple[float, float],
-    segment_start: Tuple[float, float],
-    segment_end: Tuple[float, float],
+    point: tuple[float, float],
+    segment_start: tuple[float, float],
+    segment_end: tuple[float, float],
 ) -> float:
     """点到线段的最短距离，投影落在端点外侧时取端点距离.
 
@@ -45,16 +46,14 @@ def point_to_segment_distance(
     denominator = edge_x * edge_x + edge_y * edge_y
     if denominator < 1e-9:
         return float(np.hypot(offset_x, offset_y))
-    parameter = max(
-        0.0, min(1.0, (offset_x * edge_x + offset_y * edge_y) / denominator)
-    )
+    parameter = max(0.0, min(1.0, (offset_x * edge_x + offset_y * edge_y) / denominator))
     closest_x = start_x + parameter * edge_x
     closest_y = start_y + parameter * edge_y
     return float(np.hypot(point_x - closest_x, point_y - closest_y))
 
 
 def point_to_polygon_distance(
-    point: Tuple[float, float],
+    point: tuple[float, float],
     polygon: np.ndarray,
 ) -> float:
     """点到多边形轮廓的最短距离，点位于多边形内时返回 0.
@@ -91,9 +90,7 @@ def bbox_to_polygon_distance(bbox, polygon: np.ndarray) -> float:
     """
     x1, y1, x2, y2 = bbox
     corners = [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
-    return min(
-        point_to_polygon_distance(corner, polygon) for corner in corners
-    )
+    return min(point_to_polygon_distance(corner, polygon) for corner in corners)
 
 
 def bbox_polygon_overlap_ratio(bbox, polygon: np.ndarray) -> float:
@@ -167,12 +164,13 @@ def bbox_containment_ratio(inner, outer) -> float:
 
 class PoseTools:
     """姿态几何工具."""
+
     @staticmethod
     def calc_angle(
         point_a: np.ndarray,
         point_b: np.ndarray,
         point_c: np.ndarray,
-    ) -> Optional[float]:
+    ) -> float | None:
         """计算三点构成的角度（度），点 b 为顶点，退化时返回 None.
 
         Args:
@@ -183,21 +181,13 @@ class PoseTools:
         Returns:
             角度（度）；两向量任一长度退化时返回 None.
         """
-        vector_ba = np.array(
-            [point_a[0] - point_b[0], point_a[1] - point_b[1]], dtype=float
-        )
-        vector_bc = np.array(
-            [point_c[0] - point_b[0], point_c[1] - point_b[1]], dtype=float
-        )
+        vector_ba = np.array([point_a[0] - point_b[0], point_a[1] - point_b[1]], dtype=float)
+        vector_bc = np.array([point_c[0] - point_b[0], point_c[1] - point_b[1]], dtype=float)
         norm_ba = np.linalg.norm(vector_ba)
         norm_bc = np.linalg.norm(vector_bc)
         if norm_ba < 1e-6 or norm_bc < 1e-6:
             return None
-        cos_angle = float(
-            np.clip(
-                np.dot(vector_ba, vector_bc) / (norm_ba * norm_bc), -1.0, 1.0
-            )
-        )
+        cos_angle = float(np.clip(np.dot(vector_ba, vector_bc) / (norm_ba * norm_bc), -1.0, 1.0))
         return float(np.degrees(np.arccos(cos_angle)))
 
 
@@ -208,9 +198,7 @@ class PoseEMAFilter:
     低置信度关键点（confidence < conf_threshold）沿用历史值，避免噪声误判。
     """
 
-    def __init__(
-        self, alpha: float = 0.5, conf_threshold: float = 0.25
-    ) -> None:
+    def __init__(self, alpha: float = 0.5, conf_threshold: float = 0.25) -> None:
         """初始化 EMA 滤波器.
 
         Args:
@@ -219,7 +207,7 @@ class PoseEMAFilter:
         """
         self.alpha: float = alpha
         self.conf_threshold: float = conf_threshold
-        self.history: Dict[object, np.ndarray] = {}
+        self.history: dict[object, np.ndarray] = {}
 
     def update(self, track_id: int, keypoints: np.ndarray) -> np.ndarray:
         """更新并返回平滑后的关键点.
@@ -238,9 +226,7 @@ class PoseEMAFilter:
         smoothed = np.zeros_like(keypoints)
         for keypoint_index in range(len(keypoints)):
             x, y, confidence = keypoints[keypoint_index]
-            previous_x, previous_y, previous_confidence = previous_keypoints[
-                keypoint_index
-            ]
+            previous_x, previous_y, previous_confidence = previous_keypoints[keypoint_index]
             if confidence < self.conf_threshold:
                 smoothed[keypoint_index] = [
                     previous_x,
@@ -269,14 +255,14 @@ class PoseEMAFilter:
         self.history.clear()
 
 
-FINGER_KEYPOINTS: Dict[str, Tuple[int, int, int]] = {
+FINGER_KEYPOINTS: dict[str, tuple[int, int, int]] = {
     "index": (5, 6, 8),
     "middle": (9, 10, 12),
     "ring": (13, 14, 16),
     "pinky": (17, 18, 20),
 }
 
-FINGER_KEYPOINTS_MIRRORED: Dict[str, Tuple[int, int, int]] = {
+FINGER_KEYPOINTS_MIRRORED: dict[str, tuple[int, int, int]] = {
     "index": (17, 18, 20),
     "middle": (13, 14, 16),
     "ring": (9, 10, 12),
@@ -318,14 +304,13 @@ def angle_at(
         -1.0,
         min(
             1.0,
-            (vector_ba[0] * vector_bc[0] + vector_ba[1] * vector_bc[1])
-            / (norm_ba * norm_bc),
+            (vector_ba[0] * vector_bc[0] + vector_ba[1] * vector_bc[1]) / (norm_ba * norm_bc),
         ),
     )
     return math.degrees(math.acos(cosine))
 
 
-def finger_angles(landmarks: np.ndarray) -> Dict[str, float]:
+def finger_angles(landmarks: np.ndarray) -> dict[str, float]:
     """返回四根手指在 PIP 指节处的夹角.
 
     Args:
@@ -341,14 +326,14 @@ def finger_angles(landmarks: np.ndarray) -> Dict[str, float]:
 
 
 def judge_pointing(
-    landmarks: Optional[np.ndarray],
+    landmarks: np.ndarray | None,
     straight_angle: float = 165.0,
     flex_angle: float = 160.0,
     straight_angle_relaxed: float = 130.0,
     point_gap: float = 35.0,
     try_mirrored_order: bool = True,
     point_thumb_gap: float = 0.60,
-) -> Tuple[bool, Dict[str, Any]]:
+) -> tuple[bool, dict[str, Any]]:
     """判定 21 关键点是否构成「指向手势」.
 
     规则：无名指与小指均弯曲（PIP 夹角 < flex_angle），且食指或中指至少一根
@@ -376,8 +361,8 @@ def judge_pointing(
     angles = finger_angles(landmarks)
 
     def thumb_gaps(
-        finger_map: Dict[str, Tuple[int, int, int]],
-    ) -> Dict[str, float]:
+        finger_map: dict[str, tuple[int, int, int]],
+    ) -> dict[str, float]:
         """计算各指尖到拇指尖的距离与掌宽之比.
 
         Args:
@@ -400,8 +385,8 @@ def judge_pointing(
         }
 
     def evaluate(
-        angle_map: Dict[str, float], gap_map: Dict[str, float]
-    ) -> Tuple[bool, str, bool, bool, bool, bool, float]:
+        angle_map: dict[str, float], gap_map: dict[str, float]
+    ) -> tuple[bool, str, bool, bool, bool, bool, float]:
         """按伸直 / 弯曲条件求值，返回是否指向与原因码.
 
         Args:
@@ -413,17 +398,13 @@ def judge_pointing(
         """
         reference_angle = max(angle_map["ring"], angle_map["pinky"])
         index_extended = angle_map["index"] >= straight_angle or (
-            angle_map["index"] >= straight_angle_relaxed
-            and angle_map["index"] - reference_angle >= point_gap
+            angle_map["index"] >= straight_angle_relaxed and angle_map["index"] - reference_angle >= point_gap
         )
         middle_extended = angle_map["middle"] >= straight_angle or (
-            angle_map["middle"] >= straight_angle_relaxed
-            and angle_map["middle"] - reference_angle >= point_gap
+            angle_map["middle"] >= straight_angle_relaxed and angle_map["middle"] - reference_angle >= point_gap
         )
         index_extended = index_extended and gap_map["index"] >= point_thumb_gap
-        middle_extended = (
-            middle_extended and gap_map["middle"] >= point_thumb_gap
-        )
+        middle_extended = middle_extended and gap_map["middle"] >= point_thumb_gap
         ring_flexed = angle_map["ring"] < flex_angle
         pinky_flexed = angle_map["pinky"] < flex_angle
 
@@ -486,9 +467,7 @@ def judge_pointing(
         "reason": reason,
         "order": keypoint_order,
         "angles": {name: round(value, 1) for name, value in angles.items()},
-        "thumb_gap": {
-            name: round(value, 2) for name, value in gap_map.items()
-        },
+        "thumb_gap": {name: round(value, 2) for name, value in gap_map.items()},
         "reference_angle": round(reference_angle, 1),
         "index_straight": index_extended,
         "middle_straight": middle_extended,
@@ -533,8 +512,8 @@ class HandLandmarkExtractor:
         bbox: Sequence[float],
         pad_ratio: float = 0.8,
         target_size: int = 480,
-        other_bboxes: Optional[List[Sequence[float]]] = None,
-    ) -> Optional[np.ndarray]:
+        other_bboxes: list[Sequence[float]] | None = None,
+    ) -> np.ndarray | None:
         """提取手框内的 21 关键点（原图像素坐标）.
 
         Args:
@@ -557,12 +536,8 @@ class HandLandmarkExtractor:
 
         offset_x = int(max(0, math.floor(x1 - bbox_width * pad_ratio)))
         offset_y = int(max(0, math.floor(y1 - bbox_height * pad_ratio)))
-        crop_x_end = int(
-            min(frame_width, math.ceil(x2 + bbox_width * pad_ratio))
-        )
-        crop_y_end = int(
-            min(frame_height, math.ceil(y2 + bbox_height * pad_ratio))
-        )
+        crop_x_end = int(min(frame_width, math.ceil(x2 + bbox_width * pad_ratio)))
+        crop_y_end = int(min(frame_height, math.ceil(y2 + bbox_height * pad_ratio)))
         if crop_x_end - offset_x < 16 or crop_y_end - offset_y < 16:
             return None
 
@@ -599,8 +574,8 @@ class HandLandmarkExtractor:
 
         reference_center_x = ((x1 + x2) / 2.0 - offset_x) * scale
         reference_center_y = ((y1 + y2) / 2.0 - offset_y) * scale
-        best_points: Optional[np.ndarray] = None
-        best_distance: Optional[float] = None
+        best_points: np.ndarray | None = None
+        best_distance: float | None = None
         for hand_landmarks in result.multi_hand_landmarks:
             points = np.array(
                 [
@@ -612,12 +587,8 @@ class HandLandmarkExtractor:
                 ],
                 dtype=np.float32,
             )
-            hand_center_x = (
-                (points[:, 0].max() + points[:, 0].min()) / 2.0 - offset_x
-            ) * scale
-            hand_center_y = (
-                (points[:, 1].max() + points[:, 1].min()) / 2.0 - offset_y
-            ) * scale
+            hand_center_x = ((points[:, 0].max() + points[:, 0].min()) / 2.0 - offset_x) * scale
+            hand_center_y = ((points[:, 1].max() + points[:, 1].min()) / 2.0 - offset_y) * scale
             distance = math.hypot(
                 hand_center_x - reference_center_x,
                 hand_center_y - reference_center_y,
@@ -630,6 +601,7 @@ class HandLandmarkExtractor:
 
 class PoseRoleClassifier:
     """事件触发时刻的姿态角色判别器（手腕匹配 + 鼻尖高度比较）."""
+
     NOSE_INDEX: int = 0
     LEFT_WRIST_INDEX: int = 9
     RIGHT_WRIST_INDEX: int = 10
@@ -651,7 +623,7 @@ class PoseRoleClassifier:
         self,
         frame: np.ndarray,
         hand_bboxes: Sequence[Sequence[float]],
-    ) -> Optional[str]:
+    ) -> str | None:
         """对事件帧跑一次姿态推理，判别多个手框所属角色.
 
         Args:
@@ -671,14 +643,12 @@ class PoseRoleClassifier:
         keypoints = keypoints_data.cpu().numpy()
         person_count = len(keypoints)
 
-        wrists: List[Tuple[int, float, float]] = []
+        wrists: list[tuple[int, float, float]] = []
         for person_index in range(person_count):
             left_wrist = keypoints[person_index][self.LEFT_WRIST_INDEX]
             right_wrist = keypoints[person_index][self.RIGHT_WRIST_INDEX]
             if left_wrist[2] >= self.WRIST_CONFIDENCE_THRESHOLD:
-                wrists.append(
-                    (person_index, float(left_wrist[0]), float(left_wrist[1]))
-                )
+                wrists.append((person_index, float(left_wrist[0]), float(left_wrist[1])))
             if right_wrist[2] >= self.WRIST_CONFIDENCE_THRESHOLD:
                 wrists.append(
                     (
@@ -690,7 +660,7 @@ class PoseRoleClassifier:
         if not wrists:
             return None
 
-        noses: List[Tuple[int, float]] = []
+        noses: list[tuple[int, float]] = []
         for person_index in range(person_count):
             nose = keypoints[person_index][self.NOSE_INDEX]
             if nose[2] >= self.NOSE_CONFIDENCE_THRESHOLD:
@@ -709,9 +679,7 @@ class PoseRoleClassifier:
             best_distance = float("inf")
             best_person_index = -1
             for person_index, wrist_x, wrist_y in wrists:
-                distance = math.hypot(
-                    hand_center_x - wrist_x, hand_center_y - wrist_y
-                )
+                distance = math.hypot(hand_center_x - wrist_x, hand_center_y - wrist_y)
                 if distance < best_distance:
                     best_distance = distance
                     best_person_index = person_index

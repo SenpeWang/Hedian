@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import redis
 
@@ -24,9 +24,7 @@ class FlowDataExtractor:
     从 Redis 读取模块实时进度，等待所有模块处理完再提取。
     """
 
-    def __init__(
-        self, result_dir: str, redis_client: Optional[Any] = None
-    ) -> None:
+    def __init__(self, result_dir: str, redis_client: Any | None = None) -> None:
         """初始化数据提取器.
 
         Args:
@@ -34,14 +32,10 @@ class FlowDataExtractor:
             redis_client: Redis 客户端（用于读取模块进度），为 None 时自建.
         """
         self._result_dir = result_dir
-        self._redis = redis_client or redis.Redis(
-            host="localhost", port=6379, db=0, decode_responses=True
-        )
+        self._redis = redis_client or redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
 
         self._enabled_modules = {"voice", "tracker", "gaze", "behavior"}
-        config_path = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "config.yaml"
-        )
+        config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config.yaml")
         if os.path.exists(config_path):
             try:
                 import yaml
@@ -57,13 +51,9 @@ class FlowDataExtractor:
                     self._enabled_modules.add("gaze")
                 if modules_cfg.get("behavior", True):
                     self._enabled_modules.add("behavior")
-                logger.info(
-                    f"数据提取器初始化成功，当前启用的等待模块: {self._enabled_modules}"
-                )
+                logger.info(f"数据提取器初始化成功，当前启用的等待模块: {self._enabled_modules}")
             except Exception as error:
-                logger.warning(
-                    f"数据提取器加载配置文件失败，默认等待全部模块: {error}"
-                )
+                logger.warning(f"数据提取器加载配置文件失败，默认等待全部模块: {error}")
 
     def extract(
         self,
@@ -71,11 +61,11 @@ class FlowDataExtractor:
         end_sec: float,
         wait: bool = True,
         timeout: int = 300,
-    ) -> Tuple[
-        List[Dict[str, Any]],
-        List[Dict[str, Any]],
-        List[Dict[str, Any]],
-        List[Dict[str, Any]],
+    ) -> tuple[
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        list[dict[str, Any]],
     ]:
         """提取指定时间范围的事件.
 
@@ -105,9 +95,14 @@ class FlowDataExtractor:
             f"时间范围={start_sec:.2f}s ~ {end_sec:.2f}s"
         )
 
-        return tuple(events.values())
+        return (
+            events["voice"],
+            events["tracker"],
+            events["gaze"],
+            events["behavior"],
+        )
 
-    def save_extracted_data(self, flow_data: Dict[str, Any]) -> None:
+    def save_extracted_data(self, flow_data: dict[str, Any]) -> None:
         """把提取拼接好的流程数据保存到 evaluation/extracted_*.json.
 
         Args:
@@ -152,15 +147,11 @@ class FlowDataExtractor:
             progress = self._get_all_module_progress()
 
             if not progress:
-                logger.warning(
-                    "inference:progress 无可用 source 进度，跳过等待直接提取"
-                )
+                logger.warning("inference:progress 无可用 source 进度，跳过等待直接提取")
                 return
 
             if min(progress.values()) >= target_sec:
-                logger.info(
-                    f"所有模块都已处理到 {target_sec}s，进度: {progress}"
-                )
+                logger.info(f"所有模块都已处理到 {target_sec}s，进度: {progress}")
                 return
 
             elapsed = time.time() - wait_start
@@ -171,7 +162,7 @@ class FlowDataExtractor:
             logger.debug(f"等待中... 进度: {progress}, 目标: {target_sec}s")
             time.sleep(1)
 
-    def _get_all_module_progress(self) -> Dict[str, float]:
+    def _get_all_module_progress(self) -> dict[str, float]:
         """从 Redis 获取所有未结束 source 的实时进度.
 
         读取 inference:progress 全部字段（per-source），剔除已写入
@@ -187,19 +178,18 @@ class FlowDataExtractor:
             logger.error(f"读取模块进度失败: {error}")
             return {}
 
-        progress: Dict[str, float] = {}
+        progress: dict[str, float] = {}
         for source, val in all_progress.items():
-            if source in done:
+            source_name = source.decode() if isinstance(source, bytes) else str(source)
+            if source_name in done or source in done:
                 continue
             try:
-                progress[source] = float(val)
+                progress[source_name] = float(val)
             except (TypeError, ValueError):
                 continue
         return progress
 
-    def _extract_events_from_json(
-        self, source: str, start_sec: float, end_sec: float
-    ) -> List[Dict[str, Any]]:
+    def _extract_events_from_json(self, source: str, start_sec: float, end_sec: float) -> list[dict[str, Any]]:
         """从 {source}/{source}_key_moments.json 提取时间范围内的事件.
 
         Args:
@@ -210,9 +200,7 @@ class FlowDataExtractor:
         Returns:
             时间范围内的事件列表.
         """
-        path = os.path.join(
-            self._result_dir, source, f"{source}_key_moments.json"
-        )
+        path = os.path.join(self._result_dir, source, f"{source}_key_moments.json")
 
         if not os.path.exists(path):
             logger.warning(f"{source}事件文件不存在: {path}")
@@ -222,11 +210,7 @@ class FlowDataExtractor:
             with open(path, encoding="utf-8") as file_obj:
                 all_events = json.load(file_obj)
 
-            return [
-                event
-                for event in all_events
-                if start_sec <= (event.get("localSec") or 0) <= end_sec
-            ]
+            return [event for event in all_events if start_sec <= (event.get("localSec") or 0) <= end_sec]
 
         except Exception as error:
             logger.error(f"加载{source}事件失败: {error}")

@@ -8,7 +8,7 @@ import fcntl
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional, Set, TextIO, Tuple
+from typing import Any, TextIO
 
 from core.base_storage import BaseStorage
 from core.event_bus import EventBus, EventTopic
@@ -17,7 +17,7 @@ from core.path_manager import PathConfig
 logger = logging.getLogger("module.behavior.storage")
 
 BEHAVIOR_KEY_MOMENTS_FILENAME = "behavior_key_moments.json"
-VALID_IDENTITIES: Set[str] = {"LEADER", "ROAD1", "ROAD2"}
+VALID_IDENTITIES: set[str] = {"LEADER", "ROAD1", "ROAD2"}
 
 
 class BehaviorStorage(BaseStorage):
@@ -35,7 +35,7 @@ class BehaviorStorage(BaseStorage):
         """
         super().__init__(paths, "behavior")
 
-    def _read_events(self, run_id: str) -> List[Dict[str, Any]]:
+    def _read_events(self, run_id: str) -> list[dict[str, Any]]:
         """读取已有行为事件列表.
 
         Args:
@@ -44,20 +44,18 @@ class BehaviorStorage(BaseStorage):
         Returns:
             已有事件列表；文件不存在或损坏时返回空列表.
         """
-        file_path = self._paths.get_result_path(
-            run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME
-        )
+        file_path = self._paths.get_result_path(run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME)
         if not os.path.exists(file_path):
             return []
         try:
-            with open(file_path, "r", encoding="utf-8") as file_obj:
+            with open(file_path, encoding="utf-8") as file_obj:
                 data = json.load(file_obj)
             return data if isinstance(data, list) else []
         except (json.JSONDecodeError, OSError) as read_error:
             logger.warning(f"读取 {file_path} 失败: {read_error}")
             return []
 
-    def add_event(self, run_id: str, event: Dict[str, Any]) -> None:
+    def add_event(self, run_id: str, event: dict[str, Any]) -> None:
         """跨进程安全地追加单条行为事件.
 
         tracker(举手) 与 behavior(手指类) 两个进程并发写同一文件,
@@ -67,11 +65,7 @@ class BehaviorStorage(BaseStorage):
             run_id: 本次运行标识.
             event: 行为事件字典，约定包含 localSec 与 key_moment 字段.
         """
-        file_path = str(
-            self._paths.get_result_path(
-                run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME
-            )
-        )
+        file_path = str(self._paths.get_result_path(run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME))
         with self._locked(file_path):
             events_list = self._read_events(run_id)
             events_list.append(event)
@@ -83,22 +77,16 @@ class BehaviorStorage(BaseStorage):
                 output_path=file_path,
             )
             if not save_ok:
-                logger.warning(
-                    f"行为事件落盘失败(将依赖收尾合并补写): {event}"
-                )
+                logger.warning(f"行为事件落盘失败(将依赖收尾合并补写): {event}")
 
-    def merge_events(self, run_id: str, events: List[Dict[str, Any]]) -> None:
+    def merge_events(self, run_id: str, events: list[dict[str, Any]]) -> None:
         """收尾兜底合并: 仅补写文件中缺失的事件(按完整事件键去重).
 
         Args:
             run_id: 本次运行标识.
             events: 内存中累积的事件列表.
         """
-        file_path = str(
-            self._paths.get_result_path(
-                run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME
-            )
-        )
+        file_path = str(self._paths.get_result_path(run_id, "behavior", BEHAVIOR_KEY_MOMENTS_FILENAME))
         with self._locked(file_path):
             merged = self._read_events(run_id)
             seen = {self._event_key(event) for event in merged}
@@ -118,14 +106,12 @@ class BehaviorStorage(BaseStorage):
                     output_path=file_path,
                 )
                 if not save_ok:
-                    logger.warning(
-                        f"收尾合并落盘失败: 补写 {added} 条事件丢失"
-                    )
+                    logger.warning(f"收尾合并落盘失败: 补写 {added} 条事件丢失")
                     return
                 logger.info(f"收尾合并补写 {added} 条缺失事件")
 
     @staticmethod
-    def _event_key(event: Dict[str, Any]) -> Tuple[Any, ...]:
+    def _event_key(event: dict[str, Any]) -> tuple[Any, ...]:
         """构造事件去重键(localSec+文案+来源+track_id).
 
         Args:
@@ -156,10 +142,10 @@ class BehaviorStorage(BaseStorage):
         self,
         event_bus: EventBus,
         run_id: str,
-        identity: Optional[str],
+        identity: str | None,
         timestamp: float,
-        track_id: Optional[int] = None,
-        inference_fn: Optional[Any] = None,
+        track_id: int | None = None,
+        inference_fn: Any | None = None,
     ) -> None:
         """按行为类规则上报一次举手事件.
 
@@ -230,13 +216,8 @@ class BehaviorStorage(BaseStorage):
             timestamp=timestamp,
         )
 
-        track_suffix = (
-            f" (track_id={track_id})" if track_id is not None else ""
-        )
-        logger.info(
-            f"举手上报: {key_moment}{track_suffix}"
-            f" @{local_sec}s [source=behavior]"
-        )
+        track_suffix = f" (track_id={track_id})" if track_id is not None else ""
+        logger.info(f"举手上报: {key_moment}{track_suffix} @{local_sec}s [source=behavior]")
 
 
 class _FileLock:
@@ -249,7 +230,7 @@ class _FileLock:
             lock_path: 锁文件路径.
         """
         self._lock_path = lock_path
-        self._handle: Optional[TextIO] = None
+        self._handle: TextIO | None = None
 
     def __enter__(self) -> "_FileLock":
         """打开锁文件并加排他锁, 加锁失败时关闭句柄后重抛.

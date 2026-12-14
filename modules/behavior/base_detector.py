@@ -3,7 +3,7 @@
 封装行为检测公共能力：冷却期帧数控制、合并式去重与标准化事件结构封装。
 """
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 
 class BaseDetector:
@@ -21,7 +21,7 @@ class BaseDetector:
         self.cooldown_frames: int = int(fps * cooldown_sec)
         self._last_event_frame: int = -10_000
         self._last_merged_frame: int = -10_000
-        self._last_merged_role: Optional[str] = None
+        self._last_merged_role: str | None = None
 
     def _cooldown_ok(self, frame_count: int) -> bool:
         """检查当前帧是否已经脱离冷却期.
@@ -44,7 +44,7 @@ class BaseDetector:
 
     def _merge_ready(
         self,
-        role: Optional[str],
+        role: str | None,
         frame_count: int,
         merge_sec: float,
         role_cooldown_sec: float,
@@ -69,16 +69,12 @@ class BaseDetector:
             需要记录新事件时返回 True.
         """
         if self._last_merged_frame >= 0:
-            effective_role = (
-                role if role is not None else self._last_merged_role
-            )
+            effective_role = role if role is not None else self._last_merged_role
             frame_gap = frame_count - self._last_merged_frame
             same_role = effective_role == self._last_merged_role
             if same_role and frame_gap <= int(merge_sec * self.fps):
                 return False
-            if (not same_role) and frame_gap <= int(
-                role_cooldown_sec * self.fps
-            ):
+            if (not same_role) and frame_gap <= int(role_cooldown_sec * self.fps):
                 return False
         self._last_merged_frame = frame_count
         self._last_merged_role = role or self._last_merged_role
@@ -89,9 +85,9 @@ class BaseDetector:
         event_type: str,
         state: str,
         frame_count: int,
-        extra: Dict[str, Any],
-        role: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        extra: dict[str, Any],
+        role: str | None = None,
+    ) -> dict[str, Any]:
         """构建标准化的行为事件字典.
 
         Args:

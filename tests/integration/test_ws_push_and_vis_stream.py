@@ -44,15 +44,9 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
 
     def test_fmp4_file_split_forward_and_ws_binary_roundtrip(self) -> None:
         """真实 fMP4 文件经 _read_loop 切分 -> FakeRedis -> VisStreamForwarder -> WS 逐字节还原."""
-        init_bytes = _make_mp4_box(b"ftyp", b"isomiso5") + _make_mp4_box(
-            b"moov", b"mvhd_hdr"
-        )
-        media1_bytes = _make_mp4_box(b"moof", b"seq1_hdr") + _make_mp4_box(
-            b"mdat", b"video_frame_01"
-        )
-        media2_bytes = _make_mp4_box(b"moof", b"seq2_hdr") + _make_mp4_box(
-            b"mdat", b"video_frame_02"
-        )
+        init_bytes = _make_mp4_box(b"ftyp", b"isomiso5") + _make_mp4_box(b"moov", b"mvhd_hdr")
+        media1_bytes = _make_mp4_box(b"moof", b"seq1_hdr") + _make_mp4_box(b"mdat", b"video_frame_01")
+        media2_bytes = _make_mp4_box(b"moof", b"seq2_hdr") + _make_mp4_box(b"mdat", b"video_frame_02")
         full_mp4 = init_bytes + media1_bytes + media2_bytes
 
         fake_vis_redis = FakeRedis(decode_responses=False)
@@ -61,9 +55,7 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
             with open(mp4_path, "wb") as file_obj:
                 file_obj.write(full_mp4)
 
-            with AsyncLoopRunner() as runner, patch(
-                "redis.Redis", return_value=fake_vis_redis
-            ):
+            with AsyncLoopRunner() as runner, patch("redis.Redis", return_value=fake_vis_redis):
                 ws_handler = self.WSHandler()
                 ws_handler.set_event_loop(runner.loop)
                 client = FakeWebSocket()
@@ -83,17 +75,11 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
                             stdout=stream_obj,
                             wait=lambda timeout=1: 0,
                         )
-                        reader = threading.Thread(
-                            target=encoder._read_loop, daemon=True
-                        )
+                        reader = threading.Thread(target=encoder._read_loop, daemon=True)
                         reader.start()
                         reader.join(timeout=3.0)
 
-                    self.assertTrue(
-                        client.wait_for(
-                            lambda: len(client.sent_bytes) >= 4, timeout=3.0
-                        )
-                    )
+                    self.assertTrue(client.wait_for(lambda: len(client.sent_bytes) >= 4, timeout=3.0))
                 finally:
                     forwarder.stop()
 
@@ -111,12 +97,11 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
         fake_sync_redis = FakeRedis(decode_responses=True)
         pipeline_state = {"status": "running"}
 
-        with patch.object(
-            core.redis_conn, "get_redis_client", return_value=fake_sync_redis
-        ), AsyncLoopRunner() as runner:
-            sync = self.InferenceSync(
-                expected_sources={"voice"}, total_sec=120.0
-            )
+        with (
+            patch.object(core.redis_conn, "get_redis_client", return_value=fake_sync_redis),
+            AsyncLoopRunner() as runner,
+        ):
+            sync = self.InferenceSync(expected_sources={"voice"}, total_sec=120.0)
             stream = InferenceStream(fps=30.0)
             ws_handler = self.WSHandler()
             ws_handler.set_event_loop(runner.loop)
@@ -157,10 +142,7 @@ class TestWSPushAndVisStreamIntegration(unittest.TestCase):
 
             self.assertTrue(
                 late_client.wait_for(
-                    lambda: any(
-                        json.loads(msg).get("source") == "done"
-                        for msg in late_client.sent_texts
-                    ),
+                    lambda: any(json.loads(msg).get("source") == "done" for msg in late_client.sent_texts),
                     timeout=3.0,
                 )
             )
