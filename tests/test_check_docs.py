@@ -166,6 +166,14 @@ class TestCheckDocs(unittest.TestCase):
             self.assertEqual(len(link_issues), 1)
             self.assertIn("core/AGENTS.md: broken relative link -> ../no_such_doc.md", link_issues[0])
 
+    def test_claude_md_is_symlink_to_agents_md(self) -> None:
+        """根目录 CLAUDE.md 始终为指向 AGENTS.md 的相对软链接，避免双份配置漂移."""
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        claude_path = os.path.join(repo_root, "CLAUDE.md")
+
+        self.assertTrue(os.path.islink(claude_path))
+        self.assertEqual(os.readlink(claude_path), "AGENTS.md")
+
 
 if __name__ == "__main__":
     unittest.main()
