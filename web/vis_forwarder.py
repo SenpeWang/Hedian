@@ -106,11 +106,11 @@ class VisStreamForwarder:
                         if forwarded == 1 or forwarded % 300 == 0:
                             logger.info(f"VisStreamForwarder[{view}] 已转发 {forwarded} 段 (last_id={last_id})")
                         seg_type = fields.get(b"type", b"").decode()
-                        data = fields.get(b"data", b"")
+                        segment_bytes = fields.get(b"data", b"")
                         if seg_type == "end":
                             self._ws.send_vis_chunk(view, "end", b"")
                             continue
-                        self._ws.send_vis_chunk(view, seg_type, data)
+                        self._ws.send_vis_chunk(view, seg_type, segment_bytes)
             except Exception as error:
                 logger.error(f"VisStreamForwarder[{view}] 消费异常: {error}")
                 time.sleep(0.5)

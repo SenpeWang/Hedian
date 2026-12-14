@@ -85,19 +85,19 @@ class IdentityMonitor:
             else:
                 logger.warning("人脸识别已关闭，身份将只依赖排除法补位")
 
-            cfg = self._lock_config
+            lock_config = self._lock_config
             self._lock = RoleLock(
                 polygons_px,
-                spatial_threshold=float(cfg.get("spatial_threshold", 1.2)),
-                margin=float(cfg.get("margin", 0.10)),
-                grace_sec=float(cfg.get("grace_sec", 2.5)),
-                strong_time_sec=float(cfg.get("strong_time_sec", 1.5)),
-                strong_passes=int(cfg.get("strong_passes", 2)),
-                weak_time_sec=float(cfg.get("weak_time_sec", 5.0)),
-                weak_passes=int(cfg.get("weak_passes", 4)),
-                absent_hold_sec=float(cfg.get("absent_hold_sec", 3.0)),
-                elim_frames=int(cfg.get("elim_frames", 5)),
-                auto_register_frames=int(cfg.get("auto_register_frames", 15)),
+                spatial_threshold=float(lock_config.get("spatial_threshold", 1.2)),
+                margin=float(lock_config.get("margin", 0.10)),
+                grace_sec=float(lock_config.get("grace_sec", 2.5)),
+                strong_time_sec=float(lock_config.get("strong_time_sec", 1.5)),
+                strong_passes=int(lock_config.get("strong_passes", 2)),
+                weak_time_sec=float(lock_config.get("weak_time_sec", 5.0)),
+                weak_passes=int(lock_config.get("weak_passes", 4)),
+                absent_hold_sec=float(lock_config.get("absent_hold_sec", 3.0)),
+                elim_frames=int(lock_config.get("elim_frames", 5)),
+                auto_register_frames=int(lock_config.get("auto_register_frames", 15)),
             )
             self._station = StationMonitor(polygons_px, away_hold_sec=self._away_hold)
             logger.info(
@@ -113,11 +113,19 @@ class IdentityMonitor:
 
     @property
     def has_templates(self) -> bool:
-        """是否已建立任一角色底库."""
+        """是否已建立任一角色底库.
+
+        Returns:
+            至少有一个角色存在人脸底库模板时返回 True.
+        """
         return bool(self._lock and any(self._lock.has_templates(r) for r in ROLES))
 
     def template_counts(self) -> dict[str, int]:
-        """返回各角色底库模板条数（用于面板/日志）."""
+        """返回各角色底库模板条数（用于面板/日志）.
+
+        Returns:
+            角色名到模板数量的多对一映射字典.
+        """
         if self._lock is None:
             return {role: 0 for role in ROLES}
         return {role: len(self._lock.templates.get(role) or []) for role in ROLES}

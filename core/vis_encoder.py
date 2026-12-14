@@ -171,7 +171,7 @@ class VisEncoder:
         if not video_path:
             return False
         try:
-            result = subprocess.run(
+            probe_proc = subprocess.run(
                 [
                     "ffprobe",
                     "-v",
@@ -188,7 +188,7 @@ class VisEncoder:
                 text=True,
                 timeout=10,
             )
-            return bool(result.stdout.strip())
+            return bool(probe_proc.stdout.strip())
         except Exception as error:
             logger.warning(f"ffprobe 探测音轨失败: {video_path}, {error}")
             return False
@@ -251,20 +251,20 @@ class VisEncoder:
                 box = _read_box(stream)
                 if box is None:
                     break
-                data, box_type = box
+                box_bytes, box_type = box
                 if box_type == _MOOF:
                     if init_buf and not self._init_sent:
                         self._xadd("init", b"".join(init_buf))
                         self._init_sent = True
                         init_buf = []
-                    pending_moof = data
+                    pending_moof = box_bytes
                 elif box_type == _MDAT:
                     if pending_moof is not None:
-                        self._xadd("media", pending_moof + data)
+                        self._xadd("media", pending_moof + box_bytes)
                         pending_moof = None
                 else:
                     if not self._init_sent:
-                        init_buf.append(data)
+                        init_buf.append(box_bytes)
             if init_buf and not self._init_sent:
                 self._xadd("init", b"".join(init_buf))
                 self._init_sent = True
