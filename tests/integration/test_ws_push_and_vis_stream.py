@@ -28,7 +28,7 @@ def _make_mp4_box(box_type: bytes, payload: bytes) -> bytes:
 
 
 class TestWSPushAndVisStreamIntegration(unittest.TestCase):
-    """VisEncoder -> VisStreamForwarder -> WSHandler 与 InferenceSync 推送集成测试."""
+    """VisEncoderMiddleware -> VisStreamForwarder -> WSHandler 与 InferenceSyncMiddleware 推送集成测试."""
 
     @classmethod
     def setUpClass(cls) -> None:

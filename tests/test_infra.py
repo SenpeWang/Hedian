@@ -36,7 +36,7 @@ class TestConfigAndPaths(unittest.TestCase):
         config_manager = ConfigManager("/nonexistent_dir_xyz/missing_config.yaml")
         self.assertEqual(config_manager.fps, 30.0)
         self.assertEqual(config_manager.gpu_default, "0")
-        self.assertEqual(config_manager.gpu, "0")
+        self.assertFalse(hasattr(config_manager, "gpu"))
         self.assertEqual(config_manager.gpu_map, {})
         self.assertEqual(config_manager.video_path, "")
         self.assertEqual(config_manager.to_dict(), {})
@@ -58,9 +58,9 @@ class TestConfigAndPaths(unittest.TestCase):
                 paths.get_model_path("tracker", "best.pt"),
                 Path(temp_dir) / "models" / "tracker" / "best.pt",
             )
-            res_file = paths.get_result_path("run1", "voice", "out.json")
-            self.assertTrue(res_file.parent.is_dir())
-            self.assertEqual(res_file.name, "out.json")
+            result_file = paths.get_result_path("run1", "voice", "out.json")
+            self.assertTrue(result_file.parent.is_dir())
+            self.assertEqual(result_file.name, "out.json")
             run_dir = paths.get_result_dir("run1")
             self.assertTrue(run_dir.is_dir())
 
@@ -80,11 +80,14 @@ class TestGeometryAndSceneConfig(unittest.TestCase):
         self.assertTrue(point_in_polygon((5.0, 5.0), arr))
         self.assertFalse(point_in_polygon((-1.0, 5.0), arr))
 
-    def test_station_state_reexports_shared_geometry(self) -> None:
-        """station_state 与 infra.geometry 共用同一份实现."""
-        from perception.identity.station_state import point_in_polygon as station_pip
+    def test_no_redundant_compat_reexports(self) -> None:
+        """验证已清理包级几何重导出与跟踪器多余导出."""
+        import perception.identity as identity_pkg
+        from perception.tracker import multi_object_tracker
 
-        self.assertIs(station_pip, point_in_polygon)
+        self.assertNotIn("point_in_polygon", identity_pkg.__all__)
+        self.assertNotIn("STrack", multi_object_tracker.__all__)
+        self.assertNotIn("VALID_IDENTITIES", multi_object_tracker.__all__)
 
     def test_load_scene_from_repo_and_missing_fallback(self) -> None:
         """load_scene 从真实 workstations.json 加载且缺省安全回退."""
@@ -145,23 +148,28 @@ class TestStorageAndLazyExports(unittest.TestCase):
                     {"localSec": 3.0, "text": "好的"},
                 ],
             )
-            km = json.loads(paths.get_result_path("r1", "voice", "voice_key_moments.json").read_text("utf-8"))
-            ft = json.loads(paths.get_result_path("r1", "voice", "voice_full_text.json").read_text("utf-8"))
-            self.assertEqual(len(km), 1)
-            self.assertEqual(km[0]["source"], "voice")
-            self.assertEqual(ft["full_text"], "请求监护 好的")
+            key_moments_path = paths.get_result_path("r1", "voice", "voice_key_moments.json")
+            full_text_path = paths.get_result_path("r1", "voice", "voice_full_text.json")
+            key_moments = json.loads(key_moments_path.read_text("utf-8"))
+            full_text_payload = json.loads(full_text_path.read_text("utf-8"))
+            self.assertEqual(len(key_moments), 1)
+            self.assertEqual(key_moments[0]["source"], "voice")
+            self.assertEqual(full_text_payload["full_text"], "请求监护 好的")
 
-            ident = IdentityStorage(paths)
-            self.assertTrue(ident.save_key_moments("r1", [{"localSec": 2.0}]))
-            self.assertTrue(ident.save_away_events("r1", [{"identity": "ROAD1"}]))
-            self.assertTrue(ident.save_role_info("r1", {"LEADER": {"tid": 1}}, "1"))
+            identity_storage = IdentityStorage(paths)
+            self.assertTrue(identity_storage.save_key_moments("r1", [{"localSec": 2.0}]))
+            self.assertTrue(identity_storage.save_away_events("r1", [{"identity": "ROAD1"}]))
+            self.assertTrue(identity_storage.save_role_info("r1", {"LEADER": {"tid": 1}}, "1"))
 
             behavior = BehaviorStorage(paths)
-            ev1 = {"localSec": 5.0, "key_moment": "举手", "source": "tracker"}
-            ev2 = {"localSec": 2.0, "key_moment": "手指屏幕", "source": "behavior"}
-            behavior.add_event("r1", ev1)
-            behavior.add_event("r1", ev2)
-            behavior.merge_events("r1", [ev1, ev2, {"localSec": 8.0, "key_moment": "指向文件"}])
+            hand_raise_event = {"localSec": 5.0, "key_moment": "举手", "source": "tracker"}
+            screen_point_event = {"localSec": 2.0, "key_moment": "手指屏幕", "source": "behavior"}
+            behavior.add_event("r1", hand_raise_event)
+            behavior.add_event("r1", screen_point_event)
+            behavior.merge_events(
+                "r1",
+                [hand_raise_event, screen_point_event, {"localSec": 8.0, "key_moment": "指向文件"}],
+            )
             merged = json.loads(paths.get_result_path("r1", "behavior", "behavior_key_moments.json").read_text("utf-8"))
             self.assertEqual([item["localSec"] for item in merged], [2.0, 5.0, 8.0])
 

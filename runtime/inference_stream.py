@@ -62,7 +62,6 @@ class InferenceStreamMiddleware:
         redis_host: str = "localhost",
         redis_port: int = 6379,
         redis_db: int = 0,
-        **kwargs,
     ) -> None:
         """初始化写入端中间件并验证 Redis 连通性.
 
@@ -71,7 +70,6 @@ class InferenceStreamMiddleware:
             redis_host: Redis 主机地址.
             redis_port: Redis 端口.
             redis_db: 数据库编号.
-            **kwargs: 预留扩展参数.
         """
         self.fps = fps
         from infra.redis_conn import get_redis_client

@@ -17,7 +17,6 @@ from perception.behavior.behavior_utils import (
     bbox_to_polygon_distance,
     finger_angles,
     judge_pointing,
-    point_in_polygon,
     point_to_polygon_distance,
     point_to_segment_distance,
 )
@@ -53,10 +52,7 @@ class TestGeometryAndBoxes(unittest.TestCase):
     """几何距离、IoU 与包含比单元测试."""
 
     def test_point_and_polygon_distances(self) -> None:
-        """点到线段/多边形距离及共享 point_in_polygon 复用验证."""
-        from infra.geometry import point_in_polygon as infra_pip
-
-        self.assertIs(point_in_polygon, infra_pip)
+        """点到线段/多边形距离及包含比基础断言."""
         self.assertAlmostEqual(point_to_segment_distance((5.0, 3.0), (0.0, 0.0), (10.0, 0.0)), 3.0)
         self.assertAlmostEqual(point_to_segment_distance((3.0, 4.0), (0.0, 0.0), (0.0, 0.0)), 5.0)
 

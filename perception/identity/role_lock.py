@@ -14,8 +14,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from infra.geometry import point_in_polygon
 from perception.identity.face_recognizer import face_distance
-from perception.identity.station_state import point_in_polygon
 
 logger = logging.getLogger("module.identity.lock")
 

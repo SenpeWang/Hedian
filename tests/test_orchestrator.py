@@ -47,7 +47,7 @@ class TestOrchestratorHelpers(unittest.TestCase):
 
     def test_expected_sources_derivation(self) -> None:
         """gaze 仅在 tracker 同时启用时计入 expected_sources."""
-        full_cfg = {
+        full_config = {
             "modules": {
                 "voice": True,
                 "behavior": True,
@@ -56,10 +56,10 @@ class TestOrchestratorHelpers(unittest.TestCase):
                 "identity": True,
             }
         }
-        self.assertEqual(expected_sources(full_cfg), {"voice", "behavior", "tracking", "gaze", "identity"})
+        self.assertEqual(expected_sources(full_config), {"voice", "behavior", "tracking", "gaze", "identity"})
 
-        no_tracker_cfg = {"modules": {"voice": True, "tracker": False, "gaze": True}}
-        self.assertEqual(expected_sources(no_tracker_cfg), {"voice"})
+        no_tracker_config = {"modules": {"voice": True, "tracker": False, "gaze": True}}
+        self.assertEqual(expected_sources(no_tracker_config), {"voice"})
 
     def test_arg_parser_and_cuda_env(self) -> None:
         """CLI 参数解析与 LD_LIBRARY_PATH 清理逻辑正确."""
@@ -127,7 +127,7 @@ class TestPipelineOrchestrator(unittest.TestCase):
                 set_result_dir=lambda path: reset_calls.append(f"rec_dir:{path}"),
             )
             fake_registry = SimpleNamespace(
-                _rules={"supervision": SimpleNamespace(reset=lambda: reset_calls.append("rule_reset"))},
+                rules={"supervision": SimpleNamespace(reset=lambda: reset_calls.append("rule_reset"))},
                 save_all_results=lambda path: saved_rules_dirs.append(path),
             )
             fake_evaluator = SimpleNamespace(

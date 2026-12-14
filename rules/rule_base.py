@@ -248,6 +248,15 @@ class RuleRegistry:
             accepts_config = False
         return register(params or {}) if accepts_config else register()
 
+    @property
+    def rules(self) -> dict[str, BaseRule]:
+        """返回已注册制度字典的浅拷贝.
+
+        Returns:
+            制度名称到制度实例的浅拷贝映射.
+        """
+        return dict(self._rules)
+
     def get_rule(self, name: str) -> BaseRule | None:
         """按名称获取制度实例.
 

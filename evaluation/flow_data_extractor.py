@@ -128,7 +128,7 @@ class FlowDataExtractor:
     def _wait_all_modules(self, target_sec: float, timeout: int) -> None:
         """等待所有模块都处理到目标时间.
 
-        从 Redis 读取 inference:progress（per-source 粒度，与 InferenceSync
+        从 Redis 读取 inference:progress（per-source 粒度，与 InferenceSyncMiddleware
         _compute_global_sec 一致），取所有未结束 source 的最小进度，当最小值
         >= target_sec 时返回。
 

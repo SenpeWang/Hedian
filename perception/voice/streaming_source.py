@@ -6,7 +6,7 @@
   - 本地文件与 rtsp/rtmp/http 直播地址走同一条代码路径；
   - 不产生任何临时 wav 文件。
 
-配合 `modules/voice/segmenters.py` 的在线切片，即可实现"读到一段语音就解一段"
+配合 `perception/voice/segmenters.py` 的在线切片，即可实现"读到一段语音就解一段"
 的流式解码。
 """
 

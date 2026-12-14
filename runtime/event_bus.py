@@ -59,7 +59,6 @@ class EventBusMiddleware:
         redis_port: int = 6379,
         redis_db: int = 0,
         consumer_name: str | None = None,
-        **kwargs,
     ) -> None:
         """初始化总线中间件并验证 Redis 连通性.
 
@@ -70,7 +69,6 @@ class EventBusMiddleware:
             redis_port: Redis 端口.
             redis_db: 数据库编号.
             consumer_name: 消费者名; None 时按当前毫秒时间生成.
-            **kwargs: 预留扩展参数.
         """
         from infra.redis_conn import get_redis_client
 

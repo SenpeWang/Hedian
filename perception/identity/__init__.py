@@ -9,7 +9,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "FaceRecognizer": ("perception.identity.face_recognizer", "FaceRecognizer"),
     "face_distance": ("perception.identity.face_recognizer", "face_distance"),
     "StationMonitor": ("perception.identity.station_state", "StationMonitor"),
-    "point_in_polygon": ("perception.identity.station_state", "point_in_polygon"),
     "IdentityStorage": ("perception.identity.storage_identity", "IdentityStorage"),
 }
 

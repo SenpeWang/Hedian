@@ -510,9 +510,9 @@ class FakeRedis:
     def set(self, key: str, value: str, ex: int | None = None) -> bool:
         """写入字符串键值."""
         del ex
-        k = self._norm_key(key)
+        norm_key = self._norm_key(key)
         with self._cond:
-            self.strings[k] = str(value)
+            self.strings[norm_key] = str(value)
             return True
 
     def scan_iter(self, pattern: str) -> list[str]:

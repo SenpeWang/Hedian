@@ -23,6 +23,7 @@ from orchestrator.cuda_env import clear_ld_library_path
 DEFAULT_REDIS_HOST = "localhost"
 DEFAULT_REDIS_PORT = 6379
 DEFAULT_REDIS_DB = 0
+_RESULT_SUBDIRS: tuple[str, ...] = ("voice", "tracker", "gaze", "behavior", "identity", "qwen", "evaluation")
 
 logger = setup_logger("orchestrator")
 
@@ -92,8 +93,6 @@ def probe_video_duration_sec(config_dict: dict[str, Any]) -> float:
             view_video = config_dict.get("videos", {}).get(view_key)
             if view_video:
                 video_paths.append(view_video)
-        if not video_paths and config_dict.get("video_path"):
-            video_paths.append(config_dict["video_path"])
 
         for video_path in video_paths:
             capture = cv2_mod.VideoCapture(video_path)
@@ -183,7 +182,7 @@ def _run_module_process(
 
     paths = _build_paths_config(paths_dict)
     active_result_dir = str(paths.get_result_dir(run_id))
-    for sub in ("voice", "tracker", "gaze", "behavior", "identity", "qwen", "evaluation"):
+    for sub in _RESULT_SUBDIRS:
         os.makedirs(os.path.join(active_result_dir, sub), exist_ok=True)
 
     redirect_file_logger(os.path.join(active_result_dir, "run.log"))
@@ -321,6 +320,14 @@ class PipelineOrchestrator:
         self._process_factory = process_factory or multiprocessing.Process
         self._active_processes: list[tuple[str, Any]] = []
 
+    def set_flow_evaluator(self, flow_evaluator: Any) -> None:
+        """注入或更新流程评估编排器实例.
+
+        Args:
+            flow_evaluator: FlowEvaluationManager 实例或 None.
+        """
+        self._flow_evaluator = flow_evaluator
+
     def _default_redis_factory(self) -> redis.Redis:
         """构建默认 Redis 客户端连接."""
         return redis.Redis(
@@ -367,8 +374,7 @@ class PipelineOrchestrator:
         Args:
             event: 总线消息字典, 其 "data" 字段须含 "run_id".
         """
-        payload = event.get("data", {})
-        active_run_id = payload.get("run_id")
+        active_run_id = event.get("data", {}).get("run_id")
         if not active_run_id:
             return
 
@@ -397,7 +403,7 @@ class PipelineOrchestrator:
         self._flow_recorder.reset()
         self._flow_recorder.set_result_dir(active_result_dir)
         rules_config = self._config_dict.get("rules", {})
-        for rule_name, rule in self._registry._rules.items():
+        for rule_name, rule in self._registry.rules.items():
             if rules_config.get(rule_name, False):
                 rule.reset()
                 set_dir_fn = getattr(rule, "set_result_dir", None)
@@ -408,8 +414,8 @@ class PipelineOrchestrator:
             self._flow_evaluator.reset()
             self._flow_evaluator.set_result_dir(active_result_dir)
 
-        front_video = str(self._config_dict.get("videos", {}).get("front") or self._config_dict.get("video_path") or "")
-        pop_video = str(self._config_dict.get("videos", {}).get("pop") or self._config_dict.get("video_path") or "")
+        front_video = str(self._config_dict.get("videos", {}).get("front") or "")
+        pop_video = str(self._config_dict.get("videos", {}).get("pop") or "")
 
         modules_config = self._config_dict.get("modules", {})
         spawn_specs: list[tuple[str, Callable[..., None], str]] = []
@@ -419,8 +425,8 @@ class PipelineOrchestrator:
             spawn_specs.append(("tracker", run_tracker_process, front_video))
         if modules_config.get("behavior"):
             spawn_specs.append(("behavior", run_behavior_process, pop_video))
-        identity_cfg = self._config_dict.get("identity", {}) or {}
-        if modules_config.get("identity") and not identity_cfg.get("embedded", False):
+        identity_config = self._config_dict.get("identity", {}) or {}
+        if modules_config.get("identity") and not identity_config.get("embedded", False):
             spawn_specs.append(("identity", run_identity_process, front_video))
 
         for proc_name, target_fn, video_arg in spawn_specs:
@@ -556,7 +562,7 @@ def run_web_process(
     web_logger.info(f"FlowEventRecorder 已创建, 结果目录: {flow_result_dir}")
 
     rules_config = config_dict.get("rules", {})
-    for rule_name, rule in registry._rules.items():
+    for rule_name, rule in registry.rules.items():
         if rules_config.get(rule_name, False):
             set_dir_fn = getattr(rule, "set_result_dir", None)
             if callable(set_dir_fn):
@@ -581,7 +587,6 @@ def run_web_process(
     app.state.vis_forwarder = vis_forwarder
 
     os.environ["_EVAL_GPU"] = str(config_dict.get("gpu_map", {}).get("evaluation", config_dict.get("gpu_default", "1")))
-    flow_evaluator = None
     orchestrator = PipelineOrchestrator(
         config_dict=config_dict,
         paths_dict=paths_dict,
@@ -606,7 +611,7 @@ def run_web_process(
             direct_fn=orchestrator.push_direct,
             get_playback_sec_fn=lambda: app.state.ws_handler.get_playback_sec() if app.state.ws_handler else 0.0,
         )
-        orchestrator._flow_evaluator = flow_evaluator
+        orchestrator.set_flow_evaluator(flow_evaluator)
         web_logger.info(f"FlowEvaluationManager 已创建, 结果目录: {flow_result_dir}")
     else:
         web_logger.info("大模型评估已禁用(modules.evaluation=false), 跳过 FlowEvaluationManager 创建")
@@ -670,7 +675,7 @@ def run_cli(argv: Sequence[str] | None = None, base_dir: str | None = None) -> N
     config = ConfigManager(config_path)
     paths = PathConfig.from_config(config.to_dict(), root_dir)
 
-    logger.info(f"FPS={config.fps}, GPU={config.gpu}")
+    logger.info(f"FPS={config.fps}, GPU={config.gpu_default}")
     logger.info(f"数据目录: {paths.data_root}")
     logger.info(f"模型目录: {paths.model_root}")
     logger.info(f"结果目录: {paths.result_root}")
@@ -679,7 +684,7 @@ def run_cli(argv: Sequence[str] | None = None, base_dir: str | None = None) -> N
 
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     result_dir = str(paths.get_result_dir(run_id))
-    for sub in ("voice", "tracker", "gaze", "behavior", "qwen"):
+    for sub in _RESULT_SUBDIRS:
         os.makedirs(os.path.join(result_dir, sub), exist_ok=True)
     logger.info(f"结果目录: {result_dir}")
 
@@ -689,7 +694,6 @@ def run_cli(argv: Sequence[str] | None = None, base_dir: str | None = None) -> N
 
     config_dict = config.to_dict()
     config_dict["fps"] = fps
-    config_dict["gpu"] = parsed.gpu
     config_dict["gpu_map"] = config.gpu_map
     config_dict["gpu_default"] = parsed.gpu or config.gpu_default
     redis_config = config_dict.get("redis", {})
@@ -705,7 +709,6 @@ def run_cli(argv: Sequence[str] | None = None, base_dir: str | None = None) -> N
         f"Web 端口: {config_dict.get('app', {}).get('port', 5002)}, Redis: {redis_host}:{redis_port}/{redis_db}"
     )
     config_dict["_log_file"] = log_file
-    config_dict["video_path"] = config.video_path
     paths_dict = {
         "data_root": str(paths.data_root),
         "model_root": str(paths.model_root),

@@ -1,4 +1,4 @@
-"""InferenceStream -> InferenceSync 全局对齐 -> FlowDataExtractor 证据抽取端到端集成测试."""
+"""InferenceStreamMiddleware -> InferenceSyncMiddleware 全局对齐 -> FlowDataExtractor 证据抽取端到端集成测试."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from tests.helpers import FakeEventBus, FakeRedis, ensure_redis_stub
 
 
 class TestSyncAndEvalPipelineIntegration(unittest.TestCase):
-    """验证 InferenceStream、InferenceSync 全局时钟推送与四模态 FlowDataExtractor 协同."""
+    """验证 InferenceStreamMiddleware、InferenceSyncMiddleware 全局时钟推送与四模态 FlowDataExtractor 协同."""
 
     @classmethod
     def setUpClass(cls) -> None:

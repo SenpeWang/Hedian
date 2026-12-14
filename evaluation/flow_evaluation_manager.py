@@ -37,7 +37,6 @@ class FlowEvaluationManager:
         model_path: str | None = None,
         sync_fn: Callable[[str, dict[str, Any]], None] | None = None,
         direct_fn: Callable[[str, dict[str, Any]], None] | None = None,
-        inference_fn: Callable[[str, dict[str, Any]], None] | None = None,
         get_playback_sec_fn: Callable[[], float] | None = None,
     ) -> None:
         """初始化流程评估编排器.
@@ -49,14 +48,13 @@ class FlowEvaluationManager:
             model_path: Qwen 大模型本地权重路径.
             sync_fn: 经过中间件对齐的系统通知推送函数（flow_start/flow_end）.
             direct_fn: 完全绕过中间件的评估流式直推函数（WebSocket 文本通道）.
-            inference_fn: 兼容回退推送函数.
             get_playback_sec_fn: 获取前端实际画面播放秒数的函数.
         """
         self._event_bus_middleware: EventBusMiddleware = event_bus_middleware
         self._result_dir: str = result_dir
         self._fps: float = fps
-        self._sync_fn = sync_fn or inference_fn
-        self._direct_fn = direct_fn or inference_fn
+        self._sync_fn = sync_fn
+        self._direct_fn = direct_fn
         self._get_playback_sec_fn = get_playback_sec_fn
 
         if model_path is None:

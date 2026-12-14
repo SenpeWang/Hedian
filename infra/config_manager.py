@@ -53,16 +53,6 @@ class ConfigManager:
         return self._config.get("app", {}).get("gpu_default", "0")
 
     @property
-    def gpu(self) -> str:
-        """默认 GPU 编号(gpu_default 优先, 缺省退回 gpu).
-
-        Returns:
-            GPU 编号字符串, 默认 "0".
-        """
-        app_cfg = self._config.get("app", {})
-        return app_cfg.get("gpu_default") or app_cfg.get("gpu", "0")
-
-    @property
     def gpu_map(self) -> dict:
         """视角级 GPU 映射 {module_name: gpu_str}.
 

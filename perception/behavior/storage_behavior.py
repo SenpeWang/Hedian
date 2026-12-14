@@ -12,12 +12,12 @@ from typing import Any, TextIO
 
 from infra.base_storage import BaseStorage
 from infra.path_manager import PathConfig
+from perception.types import VALID_IDENTITIES
 from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("module.behavior.storage")
 
 BEHAVIOR_KEY_MOMENTS_FILENAME = "behavior_key_moments.json"
-VALID_IDENTITIES: set[str] = {"LEADER", "ROAD1", "ROAD2"}
 
 
 class BehaviorStorage(BaseStorage):
@@ -162,7 +162,7 @@ class BehaviorStorage(BaseStorage):
             identity: 举手者的合法身份 ('LEADER'|'ROAD1'|'ROAD2')；未分配严格为 None.
             timestamp: 事件发生时间（秒）.
             track_id: 跟踪目标全局唯一 ID，可选.
-            inference_fn: 推理流推送回调，为 None 时回退到 event_bus_middleware.push_display.
+            inference_fn: 推理流推送回调，为 None 时跳过推理流推送.
         """
         local_sec = round(timestamp, 2)
         valid_identity = identity if identity in VALID_IDENTITIES else None
@@ -186,15 +186,6 @@ class BehaviorStorage(BaseStorage):
 
         if inference_fn is not None:
             inference_fn(
-                "behavior",
-                {
-                    "localSec": local_sec,
-                    "tag": "HAND_RAISED",
-                    "data": display_data,
-                },
-            )
-        elif hasattr(event_bus_middleware, "push_display"):
-            event_bus_middleware.push_display(
                 "behavior",
                 {
                     "localSec": local_sec,

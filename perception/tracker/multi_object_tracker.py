@@ -5,9 +5,9 @@ from typing import Any
 
 import numpy as np
 
-from perception.types import VALID_IDENTITIES, STrack
+from perception.types import STrack
 
-__all__ = ["MultiObjectTracker", "STrack", "VALID_IDENTITIES", "WORKSTATIONS"]
+__all__ = ["MultiObjectTracker", "WORKSTATIONS"]
 
 logger = logging.getLogger("module.tracker")
 

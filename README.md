@@ -24,10 +24,10 @@
 ## 核心特性
 
 - **双路多模态硬同步与三时间轴隔离**：严格隔离源视频时间轴 `localSec`、推理对齐时钟 `globalSec` 与墙钟 `now`；前端通过 WebSocket + MSE 保持 `front` 主时钟与 `pop` 从动视角锁步，同秒流程通知按 `(时间 → flow_id → 开始/结束)` 稳定排序。
-- **五大核电合规规程状态机**：基于 `RuleRegistry` 自动发现并运行在 Web 主进程内，覆盖监护制、自唱票、信息通报、普通沟通与人员状态监控，只消费 `EventBus` 结构化事件，不耦合重推理依赖。
+- **五大核电合规规程状态机**：基于 `RuleRegistry` 自动发现并运行在 Web 主进程内，覆盖监护制、自唱票、信息通报、普通沟通与人员状态监控，只消费 `EventBusMiddleware` 结构化事件，不耦合重推理依赖。
 - **块级流式语音与词序不变量**：采用 `ffmpeg` PCM 增量拉流 + 固定/VAD 切片 + Qwen3-ASR 字级对齐，O(1) 环形缓冲解耦音频时长，自动派生保护词并按句内实际出现位置排序输出，保障状态机判定时序。
 - **双卡进程隔离与大模型显存零常驻**：`TrackerModule`（含内嵌 `Gaze` / `HandRaiser` / `Identity`）驻留 GPU 0，`BehaviorModule` 与 `VoiceModule` 驻留 GPU 1；流程闭环后拉起独立 GPU 子进程运行 `Qwen3-8B` 评估并经 `direct_fn` 直推前端，退出即释放全部显存。
-- **企业级工程门禁与离线测试覆盖**：`uv` 锁定开发工具链，CI 强制校验 `ruff`（规则 + 格式）、`ty` 静态类型、`import-linter` 跨层边界、零普通注释、文档/SVG 一致性、`Prettier` / `ESLint` / `vue-tsc`、`commitlint` 与 72 项离线单元/集成测试。
+- **企业级工程门禁与离线测试覆盖**：`uv` 锁定开发工具链，CI 强制校验 `ruff`（规则 + 格式）、`ty` 静态类型、`import-linter` 跨层边界、零普通注释、文档/SVG 一致性、`Prettier` / `ESLint` / `vue-tsc`、`commitlint` 与 79 项离线单元/集成测试。
 
 ### 技术栈一览
 

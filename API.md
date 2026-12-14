@@ -343,11 +343,11 @@ curl -s -X POST http://127.0.0.1:5002/stop
 | `GAZE_ALERT` | `gaze.alert` | `gaze` | `personnel_status` |
 | `IDENTITY_ROLE` | `identity.role` | `identity`（独立进程模式） | — |
 | `IDENTITY_AWAY` | `identity.away` | `tracker` / `identity` | `personnel_status` |
-| `FLOW_STARTED` | `flow.started` | 各流程规则状态机 | `inference_sync` · `flow_recorder` · `evaluation` · `tracker` · `gaze` |
+| `FLOW_STARTED` | `flow.started` | 各流程规则状态机 | `InferenceSyncMiddleware` · `flow_recorder` · `evaluation` · `tracker` · `gaze` |
 | `FLOW_ENDED` | `flow.ended` | 各流程规则状态机 | 同上 |
 | `RULE_KEY_MOMENT` | `rule.key_moment` | 规则层 | `tracker` |
 | `SAVE_KEY_MOMENTS` | `save.key_moments` | 预留触发 | 各感知模块（经 `BaseModule` 统一订阅） |
-| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `main` |
+| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `orchestrator` |
 
 ---
 
