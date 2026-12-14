@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools import check_docs
 
@@ -173,6 +174,103 @@ class TestCheckDocs(unittest.TestCase):
 
         self.assertTrue(os.path.islink(claude_path))
         self.assertEqual(os.readlink(claude_path), "AGENTS.md")
+
+    def test_event_topics_bidirectional_sync(self) -> None:
+        """EventTopic 枚举常量与 API.md 表格须保持双向一致."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            runtime_dir = os.path.join(sandbox_root, "runtime")
+            os.makedirs(runtime_dir, exist_ok=True)
+            with open(os.path.join(runtime_dir, "event_bus.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    'class EventTopic:\n    VOICE_KEY_MOMENT = "voice.key_moment"\n    FLOW_STARTED = "flow.started"\n'
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| `VOICE_KEY_MOMENT` | `voice.key_moment` | `voice` | `rules` |\n"
+                    "| `FLOW_STARTED` | `flow.started` | `rules` | `evaluation` |\n"
+                    "| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `orchestrator` |\n"
+                )
+
+            self.assertEqual(check_docs.check_event_topics_documented(sandbox_root), [])
+
+            with open(os.path.join(runtime_dir, "event_bus.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "class EventTopic:\n"
+                    '    VOICE_KEY_MOMENT = "voice.key_moment"\n'
+                    '    NEW_SIGNAL = "voice.new_signal"\n'
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| `VOICE_KEY_MOMENT` | `voice.wrong_topic` | `voice` | `rules` |\n"
+                    "| `OBSOLETE_EVENT` | `old.event` | `old` | `old` |\n"
+                )
+
+            topic_issues = check_docs.check_event_topics_documented(sandbox_root)
+            self.assertTrue(any("NEW_SIGNAL" in issue for issue in topic_issues))
+            self.assertTrue(any("OBSOLETE_EVENT" in issue for issue in topic_issues))
+            self.assertTrue(any("VOICE_KEY_MOMENT" in issue for issue in topic_issues))
+
+    def test_inline_code_paths_detects_missing_and_retired_dirs(self) -> None:
+        """反引号内源码路径校验应拦截死路径与退役目录，放行合法及通配产物路径."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            infra_dir = os.path.join(sandbox_root, "infra")
+            os.makedirs(infra_dir, exist_ok=True)
+            with open(os.path.join(infra_dir, "live.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("")
+            with open(os.path.join(sandbox_root, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "Valid: `infra/live.py`, `tests/test_*.py`, `rules/flow_events.json`, `frontend/dist/`.\n"
+                    "```text\n"
+                    "`core/ignored_in_fence.py`\n"
+                    "```\n"
+                    "Bad missing: `infra/ghost.py`.\n"
+                    "Bad legacy: `modules/voice/segmenters.py` and `core/event_bus.py`.\n"
+                )
+
+            path_issues = check_docs.check_inline_code_paths(sandbox_root)
+            self.assertEqual(len(path_issues), 3)
+            self.assertTrue(any("infra/ghost.py" in issue for issue in path_issues))
+            self.assertTrue(any("modules/voice/segmenters.py" in issue for issue in path_issues))
+            self.assertTrue(any("core/event_bus.py" in issue for issue in path_issues))
+            self.assertFalse(any("ignored_in_fence.py" in issue for issue in path_issues))
+            self.assertFalse(any("flow_events.json" in issue for issue in path_issues))
+
+    def test_doc_sync_exemption_and_strict_mode(self) -> None:
+        """PR 严格文档同步门禁应在无豁免时阻断，带标签或 Docs: none (<理由>) 时放行."""
+        self.assertEqual(check_docs.has_doc_sync_exemption("", []), (False, ""))
+        self.assertEqual(check_docs.has_doc_sync_exemption("Docs: none", []), (False, ""))
+        self.assertTrue(check_docs.has_doc_sync_exemption("", ["no-doc-change"])[0])
+        self.assertTrue(check_docs.has_doc_sync_exemption("Docs: none (纯内部重构无行为变化)", [])[0])
+        self.assertTrue(check_docs.has_doc_sync_exemption("- [x] Docs: none: 仅调整日志级别", [])[0])
+
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            with patch.object(
+                check_docs,
+                "_git_changed_files",
+                return_value=["rules/normal_comm_rule.py"],
+            ):
+                self.assertEqual(
+                    check_docs.main(["--pr-diff", "base", "head"], repo_root=sandbox_root),
+                    0,
+                )
+                self.assertEqual(
+                    check_docs.main(["--pr-diff", "base", "head", "--strict"], repo_root=sandbox_root),
+                    1,
+                )
+                self.assertEqual(
+                    check_docs.main(
+                        ["--pr-diff", "base", "head", "--strict", "--pr-labels", "bug,no-doc-change"],
+                        repo_root=sandbox_root,
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    check_docs.main(
+                        ["--pr-diff", "base", "head", "--strict", "--pr-body", "Docs: none (纯内部修复)"],
+                        repo_root=sandbox_root,
+                    ),
+                    0,
+                )
 
 
 if __name__ == "__main__":

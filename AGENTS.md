@@ -14,7 +14,7 @@
 
 ## 二、分支、PR 与编码规范
 
-- **禁止直推 `main`**：所有变更必须通过独立功能分支提交 Pull Request，跑通全部 CI 门禁后再合并；PR 变更追加提交后须重新核对门禁、文档与保护区。
+- **禁止直推 `main`**：所有变更必须通过独立功能分支提交 Pull Request，跑通全部 CI 门禁后再合并；PR 若改动代码未同步对应 `README.md` / `API.md`，CI `--strict` 门禁将直接阻断，纯内部无语义改动须打 `no-doc-change` 标签或在正文写明 `Docs: none (<原因>)`；追加提交后须重新核对门禁、文档与保护区。
 - **TDD**：新增功能或修复缺陷须先写离线单测（驱动下一层真实组件，仅对更深层或外部重依赖用替身），再实现业务逻辑。
 - **强类型设计**：新增与修改代码须带明确类型标注；Python 受 `ty check` 校验，前端保持 TypeScript `strict: true` 零错误。
 - **逻辑段留空行**：输入校验、数据准备、核心处理、结果返回等不同职责阶段间保留一个空行，同段内语句连续。
@@ -54,7 +54,7 @@
 uv sync --frozen --only-group dev
 uv run --no-sync python tools/check_no_comments.py
 uv run --no-sync python tools/check_docs.py
-uv run --no-sync python tools/check_docs.py --working-tree
+uv run --no-sync python tools/check_docs.py --working-tree --strict
 uv run --no-sync python -m compileall -q main.py infra runtime perception rules evaluation interfaces orchestrator tools tests
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
