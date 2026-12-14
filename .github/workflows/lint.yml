@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,24 +18,26 @@ jobs:
   python:
     name: Python 语法与规范
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: 安装 Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: 同步开发依赖
-        run: uv sync --python 3.10 --frozen --only-group dev
+        run: uv sync --frozen --only-group dev
 
       - name: 语法检查(compileall)
         run: uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
@@ -58,25 +61,31 @@ jobs:
       - name: 静态类型检查(ty)
         run: uv run --no-sync ty check
 
+      - name: 架构依赖边界检查(import-linter)
+        run: uv run --no-sync lint-imports
+
   unit-test:
     name: 单元测试
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: 安装 Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: 同步开发依赖
-        run: uv sync --python 3.10 --frozen --only-group dev
+        run: uv sync --frozen --only-group dev
 
       - name: 单元测试(unittest)
         run: uv run --no-sync python -m unittest discover -s tests -v
@@ -84,22 +93,25 @@ jobs:
   integration-test:
     name: 集成测试
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: 安装 Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: 同步开发依赖
-        run: uv sync --python 3.10 --frozen --only-group dev
+        run: uv sync --frozen --only-group dev
 
       - name: 集成测试(unittest)
         run: uv run --no-sync python -m unittest discover -s tests/integration -v
@@ -107,12 +119,15 @@ jobs:
   frontend:
     name: 前端规范与构建
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: 安装 Node 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
@@ -125,6 +140,10 @@ jobs:
       - name: ESLint 检查
         working-directory: frontend
         run: npm run lint
+
+      - name: Prettier 格式检查
+        working-directory: frontend
+        run: npm run format:check
 
       - name: 类型检查与构建
         working-directory: frontend

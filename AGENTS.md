@@ -18,7 +18,14 @@
 4. **最小变更与禁止顺手重构**：只改动当前任务直接相关的文件与关联文档；禁止顺手重构无关代码、禁止擅自升级依赖（`requirements.txt` / `package.json`）、禁止未经授权执行 `git commit` / `git push` 或破坏性 Git 操作。
 5. **先读后改，不确定先问**：修改任意目录前先读目标目录 `README.md` 与实际源码；遇到规程语义歧义、破坏性接口变更或多种方案权衡时，先与用户确认再动手。
 6. **诚实验证，禁止造假**：改动核心逻辑须补充并跑通 `tests/` 离线单测（断言公开行为契约，禁止删用例或放宽断言）；若本地缺少 GPU、权重、`ruff` 或 `node_modules`，必须在回答中如实标明未运行项。
-7. **交付前必跑门禁**：完成编码后必须依次执行 `check_no_comments.py`、`check_docs.py`、`check_docs.py --working-tree`、`compileall`、单元测试与集成测试。
+7. **交付前必跑门禁**：完成编码后必须依次执行 `check_no_comments.py`、`check_docs.py`、`check_docs.py --working-tree`、`compileall`、`ruff`、`ty`、`lint-imports`、单元测试与集成测试。
+
+### 分支与 PR 审查
+
+开发者、管理员和自动化 Agent 都必须遵守以下规则：
+
+- **禁止直接推送 `main`**：所有变更必须通过独立功能分支提交 Pull Request，通过全部 CI 门禁与审查后再合并到 `main`。
+- **PR 审查与复审**：PR 合并前须经非作者审查者确认通过；审查后新增或修改变更内容，必须重新核对门禁并再次审查。
 
 ---
 
@@ -26,7 +33,7 @@
 
 | 维度 | 约束对象 | 约束内容 | 执行载体 | 违规后果 |
 |---|---|---|---|---|
-| **浅层约束** | 语法、格式、静态卫生 | Python 编译、`ruff`（`E`/`W`/`F`/`I`/`UP`/`B` + `format`，120 列）与 `ty check`（`uv` 锁定依赖）；前端 ESLint / `vue-tsc` / `vite build`（推荐 Prettier） | CI `lint.yml` | **CI 拦截（exit 1）** |
+| **浅层约束** | 语法、格式、静态卫生 | Python 编译、`ruff`（`E`/`W`/`F`/`I`/`UP`/`B` + `format`，120 列）、`ty check` 与 `lint-imports`（`uv` 锁定依赖）；前端 ESLint / `npm run format:check` / `vue-tsc` / `vite build` | CI `lint.yml` | **CI 拦截（exit 1）** |
 | **浅层约束** | 注释卫生 | 全仓源码与配置禁止普通注释（`#`、`//`、非 JSDoc `/* */`、`<!-- -->`） | `tools/check_no_comments.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 文档与 SVG 门禁 | 必备目录 `README.md`、源码与 `assets/*.svg` 清单一致、零死链、`config.yaml` 覆盖、SVG XML 与字号（≥ 10px）合规 | `tools/check_docs.py` | **CI 拦截（exit 1）** |
 | **浅层约束** | 提交格式与文档同步核对 | Conventional Commits 校验；本地工作区与 PR 阶段输出变更源码的文档同步提醒 | `commitlint.yml`、`check_docs.py`（`--working-tree` / `--pr-diff`） | **commitlint 拦截 / 同步告警** |
@@ -51,8 +58,8 @@
      - [config.yaml](config.yaml) 的全部 14 个顶层配置段必须在 README 文档中有覆盖说明；
      - `assets/*.svg` 必须为合法 XML、存在显式 `viewBox`、禁止 `<!-- -->` 注释与 `<foreignObject>`/`<script>`/`@import`，且全图有效 `font-size ≥ 10`（规范见 [assets/README.md](assets/README.md)）。
 3. **代码质量与构建门禁**
-   - Python：通过 `uv sync --frozen --only-group dev` 锁定工具链并执行 `uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests`、`uv run --no-sync ruff check .`、`uv run --no-sync ruff format --check .` 与 `uv run --no-sync ty check`（覆盖 `core/`、`rules/`、`web/`、`evaluation/flow_*.py`、`tools/check_*.py`，配置见 [pyproject.toml](pyproject.toml)）。
-   - 前端：CI 运行 `npm run lint` 与 `npm run build`（`vue-tsc -b && vite build`）；提交前推荐本地补充 `npx prettier --check 'src/**/*.{ts,vue}'`。
+   - Python：通过 `uv sync --frozen --only-group dev`（配合 `.python-version` 锁定 Python 3.10）并执行 `uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests`、`uv run --no-sync ruff check .`、`uv run --no-sync ruff format --check .`、`uv run --no-sync ty check`（覆盖 `core/`、`rules/`、`web/`、`evaluation/flow_*.py`、`tools/check_*.py`，配置见 [pyproject.toml](pyproject.toml)）与 `uv run --no-sync lint-imports`（契约定义见 [.importlinter](.importlinter)）。
+   - 前端：CI 运行 `npm run lint`、`npm run format:check` 与 `npm run build`（`vue-tsc -b && vite build`）。
 4. **提交格式与实时同步核对**
    - 提交信息遵循 [commitlint.config.mjs](commitlint.config.mjs)（`type(scope): subject`，`subject` 使用祈使句简体中文且不加句号）。
    - 本地交付前运行 `python3 tools/check_docs.py --working-tree`，PR 阶段运行 `python tools/check_docs.py --pr-diff <base> <head>` 检查源码改动是否遗漏对应 `README.md` 与 `API.md` 核对。
@@ -66,6 +73,8 @@
 - **纯逻辑与重依赖隔离**：`core/geometry.py`、`modules/identity/station_state.py`、`rules/` 与 `tests/` 不得引入 `torch`、`cv2`、`ultralytics` 等重依赖；包级 `__init__.py`（`core/`、`modules/` 及其子包）保持 PEP 562 `__getattr__` 延迟导出。
 - **感知模块接口隔离**：感知模块只通过注入的 `EventBus`、`InferenceStream` 与 `PathConfig` 通信，不直接写 Web 层、不擅自拼装结果目录；跨进程写 `behavior_key_moments.json` 必须经 `BehaviorStorage` 文件锁。
 - **规程层与评估层职责分离**：`rules/` 运行在 Web 进程，只订阅事件流做状态机判定；`evaluation/` 通过独立 GPU 子进程加载大模型并经 `direct_fn` 直推前端，任务退出即释放全部显存。
+- **架构契约机械门禁**：跨层依赖单向性与纯逻辑重依赖隔离由 [.importlinter](.importlinter) 定义，通过 `uv run --no-sync lint-imports` 与 [tests/test_import_contracts.py](tests/test_import_contracts.py) 强制校验。
+- **单文件体量与测试时效性治理**：单文件超过 1000 行时须进行结构审查并按职责/层次边界拆分；每次提交前须核对受影响测试是否过时，同步更新或清理失效用例，严禁通过删除有效断言掩盖回归。
 
 ### 2.2 协议契约与时间轴不变量
 - **协议字段冻结**：HTTP / WebSocket 协议键（`localSec`、`globalSec`、`totalDuration`、`flow_id`、`flow_type`、`flow_continue_sec`、`"box"` 等）与 Redis 键前缀（`inference:*`、`module:events:*`、`inference:vis_stream:*`）严禁私自改名，规范见 [API.md](API.md) 与 [命名规范.md](命名规范.md)。
@@ -109,6 +118,7 @@ uv run --no-sync python -m compileall -q main.py core modules evaluation rules w
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync ty check
+uv run --no-sync lint-imports
 uv run --no-sync python -m unittest discover -s tests -v
 uv run --no-sync python -m unittest discover -s tests/integration -v
 ```
@@ -116,5 +126,5 @@ uv run --no-sync python -m unittest discover -s tests/integration -v
 前端变更时（需已安装 `frontend/node_modules`）：
 
 ```bash
-cd frontend && npm run lint && npx prettier --check 'src/**/*.{ts,vue}' && npm run build
+cd frontend && npm run lint && npm run format:check && npm run build
 ```

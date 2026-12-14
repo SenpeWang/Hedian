@@ -48,6 +48,7 @@ SKIP_WALK_DIRS: set[str] = {
     "build",
     "__pycache__",
     ".ruff_cache",
+    ".import_linter_cache",
 }
 
 TREE_FILE_EXTENSIONS: tuple[str, ...] = (
