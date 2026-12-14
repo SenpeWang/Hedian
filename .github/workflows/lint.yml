@@ -3,7 +3,6 @@ name: 代码规范检查
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -51,9 +50,6 @@ jobs:
 
       - name: PR 文档同步强门禁
         if: github.event_name == 'pull_request'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: uv run --no-sync python tools/check_docs.py --pr-diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" --strict
 
       - name: 代码规范检查(ruff)
