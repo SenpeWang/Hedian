@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import os
 import re
@@ -36,19 +37,72 @@ def _snippet(text: str, max_len: int = 80) -> str:
     return single
 
 
-def check_python(raw: bytes) -> list[Violation]:
-    """Return violations for any Python `#` comment token.
+_DOCSTRING_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _collect_bare_strings(node: ast.AST, violations: list[Violation]) -> None:
+    """Recursively collect standalone string expressions outside valid docstring slots.
+
+    Args:
+        node: Current AST node being inspected.
+        violations: Accumulator list receiving `(line, kind, snippet)` tuples.
+    """
+    for field_name, field_value in ast.iter_fields(node):
+        if isinstance(field_value, list):
+            for idx, child in enumerate(field_value):
+                if not isinstance(child, ast.AST):
+                    continue
+                if (
+                    isinstance(child, ast.Expr)
+                    and isinstance(child.value, ast.Constant)
+                    and isinstance(child.value.value, str)
+                ):
+                    is_valid_docstring = field_name == "body" and idx == 0 and isinstance(node, _DOCSTRING_OWNERS)
+                    if not is_valid_docstring:
+                        violations.append((child.lineno, "python-bare-string", _snippet(child.value.value)))
+                _collect_bare_strings(child, violations)
+        elif isinstance(field_value, ast.AST):
+            _collect_bare_strings(field_value, violations)
+
+
+def _check_python_bare_strings(raw: bytes) -> list[Violation]:
+    """Return violations for standalone string expressions that are not docstrings.
 
     Args:
         raw: Raw UTF-8 bytes of the Python source file.
 
     Returns:
-        List of `(line, kind, snippet)` tuples.
+        List of `(line, kind, snippet)` tuples for non-docstring bare strings.
+    """
+    try:
+        syntax_tree = ast.parse(raw)
+    except SyntaxError:
+        return []
+
+    violations: list[Violation] = []
+    _collect_bare_strings(syntax_tree, violations)
+    return violations
+
+
+def check_python(raw: bytes) -> list[Violation]:
+    """Return violations for Python `#` comments and non-docstring bare strings.
+
+    Args:
+        raw: Raw UTF-8 bytes of the Python source file.
+
+    Returns:
+        Sorted list of `(line, kind, snippet)` tuples.
     """
     violations: list[Violation] = []
-    for tok in tokenize.tokenize(io.BytesIO(raw).readline):
-        if tok.type == tokenize.COMMENT:
-            violations.append((tok.start[0], "python-comment", _snippet(tok.string)))
+    try:
+        for tok in tokenize.tokenize(io.BytesIO(raw).readline):
+            if tok.type == tokenize.COMMENT:
+                violations.append((tok.start[0], "python-comment", _snippet(tok.string)))
+    except tokenize.TokenError:
+        pass
+
+    violations.extend(_check_python_bare_strings(raw))
+    violations.sort(key=lambda item: (item[0], item[1]))
     return violations
 
 
@@ -87,7 +141,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> list[Violation]:
         "default",
     }
 
-    def update_expect_regex(ch: str, ident: str = "") -> bool:
+    def _update_expect_regex(ch: str, ident: str = "") -> bool:
         if ident in regex_keywords:
             return True
         if ident:
@@ -208,7 +262,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> list[Violation]:
             while j < length and (text[j].isalnum() or text[j] in "_$"):
                 j += 1
             ident = text[i:j]
-            expect_regex = update_expect_regex("", ident)
+            expect_regex = _update_expect_regex("", ident)
             i = j
             continue
 
@@ -223,7 +277,7 @@ def check_js_ts(text: str, is_dts: bool = False) -> list[Violation]:
         if ch in ")]}":
             expect_regex = False
         else:
-            expect_regex = update_expect_regex(ch)
+            expect_regex = _update_expect_regex(ch)
         i += 1
 
     return violations

@@ -4,7 +4,7 @@
 
 ## 一、协作铁律（最高优先级）
 
-1. **零普通注释**：源码与配置禁止 `#`、`//`、非 JSDoc `/* */`、`<!-- -->`；Python 仅允许模块、类与公开函数的 Google 风格 docstring（只陈述契约、`Args`、`Returns`，禁在函数体内变相写过程注释）；前端仅公开导出接口与组件使用 TSDoc（`/** ... */`），另仅放行 `*.d.ts` 指令与 `.sh` 首行 shebang。
+1. **仅保留 Docstring（零普通注释）**：全仓源码与配置只允许存在 docstring/TSDoc，禁止 `#`、`//`、非 JSDoc `/* */`、`<!-- -->` 及函数体内裸字符串变相注释；Python 仅保留模块、类与函数/方法的 Google 风格 docstring（只陈述契约、`Args`、`Returns`）；前端仅保留 TSDoc（`/** ... */`），另仅放行 `*.d.ts` 指令与 `.sh` 首行 shebang。
 2. **改代码必同步文档**：触及职责、行为、参数、协议、目录或门禁的改动，必须在**同一次修改**中同步更新对应文档；纯内部修复无语义漂移时，在最终回复中显式声明「已核对关联文档，无语义变化」。
 3. **不可触碰保护区**：未经明确指令，严禁修改模型选型与路径、[evaluation/qwen_evaluator.py](evaluation/qwen_evaluator.py) 的评估 Prompt 模板、[config.yaml](config.yaml) 业务与检测阈值、[data/workstations.json](data/workstations.json) 现场标定数据与 [API.md](API.md) 冻结字段。
 4. **最小变更**：只改任务直接相关文件；禁止顺手重构无关代码、擅自升级 `requirements.txt` / `package.json` 依赖或未经授权提交/推送。
