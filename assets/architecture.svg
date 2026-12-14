@@ -14,17 +14,17 @@
   <rect x="0" y="0" width="1200" height="570" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 
   <text x="32" y="38" font-size="20" font-weight="700" fill="#0f172a">系统分层架构与进程 / GPU 拓扑</text>
-  <text x="32" y="60" font-size="12.5" fill="#475569">感知子进程通过 EventBus 与全局对齐时钟解耦；规程状态机驻留 Web 主进程；Qwen3-8B 在独立 GPU 子进程执行评估后经 direct_fn 直推前端</text>
+  <text x="32" y="60" font-size="12.5" fill="#475569">感知子进程通过 EventBusMiddleware 与全局对齐时钟解耦；规程状态机驻留 Web 主进程；Qwen3-8B 在独立 GPU 子进程执行评估后经 direct_fn 直推前端</text>
 
   <g font-size="12" font-weight="700" text-anchor="middle">
     <rect x="24" y="78" width="168" height="26" rx="6" fill="#dbeafe" />
     <text x="108" y="95" fill="#1e40af">1. 输入数据源</text>
 
     <rect x="220" y="78" width="250" height="26" rx="6" fill="#ffedd5" />
-    <text x="345" y="95" fill="#9a3412">2. 多模态感知层（modules/）</text>
+    <text x="345" y="95" fill="#9a3412">2. 多模态感知层（perception/）</text>
 
     <rect x="498" y="78" width="182" height="26" rx="6" fill="#dcfce7" />
-    <text x="589" y="95" fill="#166534">3. 核心调度层（core/）</text>
+    <text x="589" y="95" fill="#166534">3. 运行时中间件（runtime/）</text>
 
     <rect x="708" y="78" width="208" height="26" rx="6" fill="#fce7f3" />
     <text x="812" y="95" fill="#9d174d">4. 规程与大模型评估层</text>
@@ -86,19 +86,19 @@
 
   <g>
     <rect x="498" y="118" width="182" height="108" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
-    <text x="510" y="144" font-size="13.5" font-weight="700" fill="#14532d">EventBus 事件总线</text>
+    <text x="510" y="144" font-size="12.5" font-weight="700" fill="#14532d">EventBusMiddleware</text>
     <text x="510" y="166" font-size="11.5" fill="#334155">Redis Stream + Hash</text>
     <text x="510" y="186" font-size="11.5" fill="#334155">module:events:* 事件通道</text>
     <text x="510" y="206" font-size="11.5" fill="#334155">解耦生产方与消费方</text>
 
     <rect x="498" y="244" width="182" height="108" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
-    <text x="510" y="270" font-size="13.5" font-weight="700" fill="#14532d">InferenceSync 对齐器</text>
+    <text x="510" y="270" font-size="12.5" font-weight="700" fill="#14532d">InferenceSyncMiddleware</text>
     <text x="510" y="292" font-size="11.5" fill="#334155">维护 global_sec 全局时钟</text>
     <text x="510" y="312" font-size="11.5" fill="#334155">取未结束源最小进度</text>
     <text x="510" y="332" font-size="11.5" fill="#334155">自动剔除停用模块</text>
 
     <rect x="498" y="370" width="182" height="118" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" />
-    <text x="510" y="396" font-size="13.5" font-weight="700" fill="#14532d">VisEncoder 编码器</text>
+    <text x="510" y="396" font-size="12.5" font-weight="700" fill="#14532d">VisEncoderMiddleware</text>
     <text x="510" y="418" font-size="11.5" fill="#334155">标注帧 ffmpeg 封装 fMP4</text>
     <text x="510" y="438" font-size="11.5" fill="#334155">inference:vis_stream:*</text>
     <text x="510" y="458" font-size="11.5" fill="#334155">输出 front / pop 媒体分片</text>
@@ -124,12 +124,12 @@
     <text x="720" y="409" font-size="11.5" fill="#334155">提取流程完整多模态证据链</text>
     <text x="720" y="428" font-size="11.5" fill="#334155">Qwen3-8B 流式输出评分与评语</text>
     <text x="720" y="447" font-size="11.5" fill="#334155">子进程退出即释放全部显存</text>
-    <text x="720" y="471" font-size="11" font-weight="600" fill="#6d28d9">不经 VisEncoder，直推前端 WS</text>
+    <text x="720" y="471" font-size="11" font-weight="600" fill="#6d28d9">不经 VisEncoderMiddleware，直推 WS</text>
   </g>
 
   <g>
     <rect x="990" y="118" width="186" height="172" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5" />
-    <text x="1002" y="144" font-size="13.5" font-weight="700" fill="#164e63">FastAPI Web（web/）</text>
+    <text x="1002" y="144" font-size="12.5" font-weight="700" fill="#164e63">FastAPI 接口（interfaces/）</text>
     <text x="1002" y="167" font-size="11" fill="#334155">HTTP：/start /stop /reset</text>
     <text x="1002" y="187" font-size="11.5" fill="#334155">Range 206 视频流与配置接口</text>
     <text x="1002" y="207" font-size="11.5" fill="#334155">VisStreamForwarder 转发</text>

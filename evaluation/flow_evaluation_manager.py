@@ -15,9 +15,9 @@ from typing import Any
 
 import redis
 
-from core.event_bus import EventBus, EventTopic
 from evaluation.flow_data_extractor import FlowDataExtractor
 from evaluation.qwen_evaluator import QwenEvaluator
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("evaluation.manager")
 
@@ -31,7 +31,7 @@ class FlowEvaluationManager:
 
     def __init__(
         self,
-        event_bus: EventBus,
+        event_bus_middleware: EventBusMiddleware,
         result_dir: str,
         fps: float = 30.0,
         model_path: str | None = None,
@@ -43,7 +43,7 @@ class FlowEvaluationManager:
         """初始化流程评估编排器.
 
         Args:
-            event_bus: 全局事件发布订阅总线.
+            event_bus_middleware: 全局事件发布订阅总线中间件.
             result_dir: 本次运行结果保存目录路径.
             fps: 视频基准帧率，默认 30.0.
             model_path: Qwen 大模型本地权重路径.
@@ -52,7 +52,7 @@ class FlowEvaluationManager:
             inference_fn: 兼容回退推送函数.
             get_playback_sec_fn: 获取前端实际画面播放秒数的函数.
         """
-        self._event_bus: EventBus = event_bus
+        self._event_bus_middleware: EventBusMiddleware = event_bus_middleware
         self._result_dir: str = result_dir
         self._fps: float = fps
         self._sync_fn = sync_fn or inference_fn
@@ -78,8 +78,8 @@ class FlowEvaluationManager:
         self._qwen_dir = os.path.join(result_dir, "qwen")
         os.makedirs(self._qwen_dir, exist_ok=True)
 
-        self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
-        self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
+        self._event_bus_middleware.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
+        self._event_bus_middleware.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
 
         logger.info("FlowEvaluationManager 初始化完成")
 

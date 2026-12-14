@@ -8,7 +8,7 @@
   <rect x="0" y="0" width="1200" height="490" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 
   <text x="32" y="38" font-size="20" font-weight="700" fill="#0f172a">五大规程状态机触发与闭环逻辑（rules/）</text>
-  <text x="32" y="60" font-size="12.5" fill="#475569">运行于 Web 主进程，由 RuleRegistry.discover() 自动发现注册；仅消费 EventBus 结构化事件，不做音视频解码或模型推理</text>
+  <text x="32" y="60" font-size="12.5" fill="#475569">运行于 Web 主进程，由 RuleRegistry.discover() 自动发现注册；仅消费 EventBusMiddleware 结构化事件，不做音视频解码或模型推理</text>
 
   <g font-size="12" font-weight="700" text-anchor="middle" fill="#334155">
     <rect x="28" y="78" width="190" height="28" rx="6" fill="#e2e8f0" />

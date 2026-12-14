@@ -40,7 +40,7 @@ jobs:
         run: uv sync --frozen --only-group dev
 
       - name: 语法检查(compileall)
-        run: uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
+        run: uv run --no-sync python -m compileall -q main.py infra runtime perception rules evaluation interfaces orchestrator tools tests
 
       - name: 禁止注释检查
         run: uv run --no-sync python tools/check_no_comments.py

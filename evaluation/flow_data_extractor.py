@@ -12,7 +12,7 @@ from typing import Any
 
 import redis
 
-from core.inference_stream import KEY_PROGRESS, KEY_SOURCE_DONE
+from runtime.inference_stream import KEY_PROGRESS, KEY_SOURCE_DONE
 
 logger = logging.getLogger("evaluation.data_extractor")
 

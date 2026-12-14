@@ -47,26 +47,26 @@
 
 **架构核心边界**
 
-- **总线与时钟解耦**：各感知子进程只向 `EventBus` 发布结构化事件并向 `InferenceSync` 上报进度；停用任一模块会自动退出 `expected_sources` 对齐集合，不阻塞全局 `globalSec` 推进与流水线完结判定。
+- **总线与时钟解耦**：各感知子进程只向 `EventBusMiddleware` 发布结构化事件并向 `InferenceStreamMiddleware` 上报进度（由 `InferenceSyncMiddleware` 全局聚合）；停用任一模块会自动退出 `expected_sources` 对齐集合，不阻塞全局 `globalSec` 推进与流水线完结判定。
 - **进程与 GPU 隔离**：`TrackerModule` 独占 **GPU 0** 并在同进程内复用前向结果承载 `Gaze`、`HandRaiser` 与默认内嵌的 `Identity（embedded: true）`；`BehaviorModule` 与 `VoiceModule` 运行于 **GPU 1**；`evaluation/` 按需拉起独立子进程执行 `Qwen3-8B` 推理，退出即回收全部显存。
 - **服务常驻与状态恢复**：所有推理流水线均作为 Web 主进程的子进程运行（附带父进程存活守护），单路推理异常不影响 FastAPI Web 面；Redis 维护运行快照，客户端重连 `/ws/data` 自动补发恢复。
 
 | 模块 | 核心职责 | 关键技术与运行形态 | 域级文档 |
 |---|---|---|---|
-| **Tracker** | 正面视角跟踪与调度 | YOLO11 + YOLO26s + OC-SORT 多目标跟踪、距离监控与 `front` 流输出（独立子进程） | [modules/tracker/README.md](modules/tracker/README.md) |
-| **Gaze** | 头部与视线关注度 | 头部检测 + Gazelle ONNX 视线估计、`ROI` 判定与离盘告警（内嵌于 `Tracker`） | [modules/gaze/README.md](modules/gaze/README.md) |
-| **Identity** | 人员身份与工位监控 | InsightFace 人脸锁定 + `workstations.json` 离岗防抖（默认内嵌于 `Tracker`，支持独立进程） | [modules/identity/README.md](modules/identity/README.md) |
-| **Behavior** | 举手与操作盘指向识别 | `camFRONT` 举手（`HandRaiser`）与 `camPOP` 指屏/指文件识别及角色判别（独立子进程） | [modules/behavior/README.md](modules/behavior/README.md) |
-| **Voice** | 块级流式语音识别 | `ffmpeg` PCM 拉流 + 在线切片 + Qwen3-ASR 字级时间对齐 + 跨段保护词成句（独立子进程） | [modules/voice/README.md](modules/voice/README.md) |
+| **Tracker** | 正面视角跟踪与调度 | YOLO11 + YOLO26s + OC-SORT 多目标跟踪、距离监控与 `front` 流输出（独立子进程） | [perception/tracker/README.md](perception/tracker/README.md) |
+| **Gaze** | 头部与视线关注度 | 头部检测 + Gazelle ONNX 视线估计、`ROI` 判定与离盘告警（内嵌于 `Tracker`） | [perception/gaze/README.md](perception/gaze/README.md) |
+| **Identity** | 人员身份与工位监控 | InsightFace 人脸锁定 + `workstations.json` 离岗防抖（默认内嵌于 `Tracker`，支持独立进程） | [perception/identity/README.md](perception/identity/README.md) |
+| **Behavior** | 举手与操作盘指向识别 | `camFRONT` 举手（`HandRaiser`）与 `camPOP` 指屏/指文件识别及角色判别（独立子进程） | [perception/behavior/README.md](perception/behavior/README.md) |
+| **Voice** | 块级流式语音识别 | `ffmpeg` PCM 拉流 + 在线切片 + Qwen3-ASR 字级时间对齐 + 跨段保护词成句（独立子进程） | [perception/voice/README.md](perception/voice/README.md) |
 | **Rules** | 五大规程状态机 | 监护制、自唱票、信息通报、普通沟通与人员状态监控，驻留 Web 主进程消费事件流 | [rules/README.md](rules/README.md) |
 | **Evaluation** | 大模型证据链评估 | 读取已完成流程时间窗内的全模块证据，独立子进程流式输出合规评分与评语 | [evaluation/README.md](evaluation/README.md) |
-| **Frontend** | 流式双路可视化 | Vue 3 + MSE `front`/`pop` 双路锁步播放、标红字幕、热力图、告警与流式评估报告 | [frontend/README.md](frontend/README.md) |
+| **Interfaces** | 接口层与双路可视化 | FastAPI HTTP / WS 转发（`interfaces/`）与 Vue 3 MSE 双路锁步前端（`frontend/`） | [interfaces/README.md](interfaces/README.md) · [frontend/README.md](frontend/README.md) |
 
 ### 五大规程状态机
 
 ![五大规程体系总览](assets/rules-lifecycle.svg)
 
-规程引擎驻留 Web 主进程，启动时由 `RuleRegistry.discover()` 自动扫描注册（受 [config.yaml](config.yaml) 的 `rules.*` 开关控制），只消费 `EventBus` 事件而不直接触碰音视频或模型推理。前 4 类流程起止由 `FlowEventRecorder` 统一合并写入 `rules/flow_events.json` 并驱动合规评估；`personnel_status` 持续监测离盘、无人值守与工位离岗并输出实时违规告警，扩展规范见 [rules/README.md](rules/README.md)。
+规程引擎驻留 Web 主进程，启动时由 `RuleRegistry.discover()` 自动扫描注册（受 [config.yaml](config.yaml) 的 `rules.*` 开关控制），只消费 `EventBusMiddleware` 事件而不直接触碰音视频或模型推理。前 4 类流程起止由 `FlowEventRecorder` 统一合并写入 `rules/flow_events.json` 并驱动合规评估；`personnel_status` 持续监测离盘、无人值守与工位离岗并输出实时违规告警，扩展规范见 [rules/README.md](rules/README.md)。
 
 ### 时间轴同步与双路锁步
 
@@ -232,11 +232,11 @@ setsid nohup python3 main.py --config config.prod.yaml --port 5002 --redis-db 0 
 | `videos` | `front=data/videos/camFRONT.mpg` · `pop=data/videos/camPOP.mpg` | 两路推理输入视频源路径 |
 | `scene` | `room_id=1` · `workstations=data/workstations.json` · `roi=""` | 机室工位多边形与 `ROI` 配置 |
 | `supervision` | `bind_hold_sec=10.0` · `unbind_hold_sec=10.0` · `dist_close_px=200` · `dist_near_px=560` 等 | 监护制距离/绑定阈值与举手防抖 |
-| `tracker` | `detection.conf_threshold=0.65` · `pose_confidence=0.35` · `nms_threshold=0.35` · `weights` | [modules/tracker/README.md](modules/tracker/README.md) |
-| `gaze` | `head_conf_th=0.55` · `inout_th=0.5` · `heatmap_th=0.3` · `head_model` / `gaze_model` | [modules/gaze/README.md](modules/gaze/README.md) |
-| `identity` | `embedded=true` · `away_hold_sec=2.0` · `face.model_name=buffalo_l` · `lock.*` | [modules/identity/README.md](modules/identity/README.md) |
-| `behavior` | `detection.*`（`frame_step=8` / 四分类置信度）· `finger_screen.*` · `finger_file.*` | [modules/behavior/README.md](modules/behavior/README.md) |
-| `voice` | `sample_rate=16000` · `segmenter=silence_vad` · `sentence_gap_sec=1.0` ≥ `vad_min_silence_sec=0.8` · `protected_*` | [modules/voice/README.md](modules/voice/README.md) |
+| `tracker` | `detection.conf_threshold=0.65` · `pose_confidence=0.35` · `nms_threshold=0.35` · `weights` | [perception/tracker/README.md](perception/tracker/README.md) |
+| `gaze` | `head_conf_th=0.55` · `inout_th=0.5` · `heatmap_th=0.3` · `head_model` / `gaze_model` | [perception/gaze/README.md](perception/gaze/README.md) |
+| `identity` | `embedded=true` · `away_hold_sec=2.0` · `face.model_name=buffalo_l` · `lock.*` | [perception/identity/README.md](perception/identity/README.md) |
+| `behavior` | `detection.*`（`frame_step=8` / 四分类置信度）· `finger_screen.*` · `finger_file.*` | [perception/behavior/README.md](perception/behavior/README.md) |
+| `voice` | `sample_rate=16000` · `segmenter=silence_vad` · `sentence_gap_sec=1.0` ≥ `vad_min_silence_sec=0.8` · `protected_*` | [perception/voice/README.md](perception/voice/README.md) |
 | `evaluation` | `model_path=models/evaluation/Qwen3-8B` | [evaluation/README.md](evaluation/README.md) |
 | `modules` | `gaze` / `voice` / `tracker` / `identity` / `personnel_status` / `info_notice` / `behavior` / `evaluation` | 感知与流水线模块启停总开关 |
 | `rules` | `supervision` / `self_ticket` / `personnel_status` / `info_notice` / `normal_comm` 及 `params.personnel_status` | [rules/README.md](rules/README.md) |
@@ -274,7 +274,7 @@ setsid nohup python3 main.py --config config.prod.yaml --port 5002 --redis-db 0 
 
 ```text
 ├── .github/                # CI 工作流（lint.yml / commitlint.yml）与 PR 模板
-├── main.py                 # 入口：拉起推理子进程 + 启动 FastAPI Web 常驻服务
+├── main.py                 # 极简 CLI 启动入口（委托 orchestrator.run_cli）
 ├── config.yaml             # 运行参数唯一事实源
 ├── requirements.txt        # Python 运行依赖
 ├── .python-version         # uv 锁定的 Python 运行版本（3.10）
@@ -288,11 +288,13 @@ setsid nohup python3 main.py --config config.prod.yaml --port 5002 --redis-db 0 
 ├── 命名规范.md              # 领域命名词典与禁用清单
 │
 ├── assets/                 # 宏观架构与流程 SVG 图示及规范
-├── core/                   # 基础设施（总线 / 同步 / 原子存储 / fMP4 编码 / 几何）
-├── modules/                # 多模态感知层（tracker / gaze / identity / behavior / voice）
-├── rules/                  # 五大规程状态机 + FlowEventRecorder
-├── evaluation/             # 独立 GPU 子进程：证据链提取 + Qwen3-8B 合规评估
-├── web/                    # FastAPI 路由 / WebSocket 推送 / 视觉流转发
+├── infra/                  # 基础设施层（配置 / 路径 / 场景 / Redis 连接 / 原子存储 / 日志 / 几何）
+├── runtime/                # 运行时中间件层（EventBusMiddleware / InferenceStreamMiddleware / InferenceSyncMiddleware / VisEncoderMiddleware）
+├── perception/             # 多模态感知层（tracker / gaze / identity / behavior / voice + 共享域类型 types）
+├── rules/                  # 合规规程领域层（五大规程状态机 + FlowEventRecorder）
+├── evaluation/             # 流程评估层（独立 GPU 子进程：证据链提取 + Qwen3-8B 合规评估）
+├── orchestrator/           # 应用编排层（CUDA 环境引导 / 子进程生命周期 / Redis 清库 / 服务装配）
+├── interfaces/             # 接口层（FastAPI HTTP 路由 / WebSocket 推送 / 视觉流转发）
 ├── frontend/               # Vue 3 + TypeScript + Vite 前端界面与 MSE 播放内核
 ├── tools/                  # 工位标定脚本与静态门禁工具（禁注释 / 文档一致性）
 ├── tests/                  # 离线纯逻辑 stdlib unittest 单元测试与 integration/ 集成测试套件
@@ -307,16 +309,18 @@ setsid nohup python3 main.py --config config.prod.yaml --port 5002 --redis-db 0 
 | 目录 | 职责说明 | 目录文档 | 域级规范（L1） |
 |---|---|---|---|
 | `assets/` | 面向 GitHub 的宏观架构 / 规程 / 同步 / 语音 SVG 图示与规范 | [assets/README.md](assets/README.md) | — |
-| `core/` | 事件总线、推理流同步、原子存储、fMP4 编码与几何工具 | [core/README.md](core/README.md) | [core/AGENTS.md](core/AGENTS.md) |
-| `modules/` | 多模态感知层总览与进程 / 内嵌拓扑 | [modules/README.md](modules/README.md) | [modules/AGENTS.md](modules/AGENTS.md) |
-| `modules/tracker/` | 正面视角多目标跟踪、场景加载与内嵌模块编排 | [modules/tracker/README.md](modules/tracker/README.md) | 见 `modules/AGENTS.md` |
-| `modules/gaze/` | 头部检测、视线估计、ROI 分类与离盘关注度判定 | [modules/gaze/README.md](modules/gaze/README.md) | 见 `modules/AGENTS.md` |
-| `modules/identity/` | 人脸身份锁定与工位在岗 / 离岗防抖状态机 | [modules/identity/README.md](modules/identity/README.md) | 见 `modules/AGENTS.md` |
-| `modules/behavior/` | 正面举手检测与操作盘指屏 / 指文件识别 | [modules/behavior/README.md](modules/behavior/README.md) | 见 `modules/AGENTS.md` |
-| `modules/voice/` | 流式音频采集、在线切片、ASR 转录与跨段保护词成句 | [modules/voice/README.md](modules/voice/README.md) | 见 `modules/AGENTS.md` |
+| `infra/` | 配置、路径、机室场景、原子存储、Redis 连接池、日志与纯标准库几何 | [infra/README.md](infra/README.md) | [infra/AGENTS.md](infra/AGENTS.md) |
+| `runtime/` | 跨进程事件总线、推理流写入、多源时钟对齐与 fMP4 编码推流中间件 | [runtime/README.md](runtime/README.md) | [runtime/AGENTS.md](runtime/AGENTS.md) |
+| `perception/` | 多模态感知层总览、`BaseModule` 模板、共享 `STrack` 类型与拓扑 | [perception/README.md](perception/README.md) | [perception/AGENTS.md](perception/AGENTS.md) |
+| `perception/tracker/` | 正面视角多目标跟踪、距离人数监控与内嵌模块编排 | [perception/tracker/README.md](perception/tracker/README.md) | 见 `perception/AGENTS.md` |
+| `perception/gaze/` | 头部检测、视线估计、ROI 分类与离盘关注度判定 | [perception/gaze/README.md](perception/gaze/README.md) | 见 `perception/AGENTS.md` |
+| `perception/identity/` | 人脸身份锁定与工位在岗 / 离岗防抖状态机 | [perception/identity/README.md](perception/identity/README.md) | 见 `perception/AGENTS.md` |
+| `perception/behavior/` | 正面举手检测与操作盘指屏 / 指文件识别 | [perception/behavior/README.md](perception/behavior/README.md) | 见 `perception/AGENTS.md` |
+| `perception/voice/` | 流式音频采集、在线切片、ASR 转录与跨段保护词成句 | [perception/voice/README.md](perception/voice/README.md) | 见 `perception/AGENTS.md` |
 | `rules/` | 五大规程状态机实现、注册发现与流程事件落盘 | [rules/README.md](rules/README.md) | [rules/AGENTS.md](rules/AGENTS.md) |
 | `evaluation/` | 流程多模态数据提取与 Qwen3-8B 大模型合规评估 | [evaluation/README.md](evaluation/README.md) | [evaluation/AGENTS.md](evaluation/AGENTS.md) |
-| `web/` | FastAPI 路由、WebSocket 推送、视觉流转发与静态托管 | [web/README.md](web/README.md) | [web/AGENTS.md](web/AGENTS.md) |
+| `orchestrator/` | 应用编排、CUDA 环境引导、推理子进程生命周期管理与装配 | [orchestrator/README.md](orchestrator/README.md) | [orchestrator/AGENTS.md](orchestrator/AGENTS.md) |
+| `interfaces/` | FastAPI 路由、WebSocket 推送、视觉流转发与静态托管 | [interfaces/README.md](interfaces/README.md) | [interfaces/AGENTS.md](interfaces/AGENTS.md) |
 | `frontend/` | Vue 3 + TypeScript + Vite 前端工程与 MSE 双路锁步内核 | [frontend/README.md](frontend/README.md) | [frontend/AGENTS.md](frontend/AGENTS.md) |
 | `tools/` | 工位基准标定、全仓禁注释与文档/SVG 一致性检查工具 | [tools/README.md](tools/README.md) | [tools/AGENTS.md](tools/AGENTS.md) |
 | `tests/` | 标准库 `unittest` 离线单元测试套件与分层规范 | [tests/README.md](tests/README.md) | [tests/AGENTS.md](tests/AGENTS.md) |
@@ -349,7 +353,7 @@ uv sync --frozen --only-group dev
 uv run --no-sync python tools/check_no_comments.py
 uv run --no-sync python tools/check_docs.py
 uv run --no-sync python tools/check_docs.py --working-tree
-uv run --no-sync python -m compileall -q main.py core modules evaluation rules web tools tests
+uv run --no-sync python -m compileall -q main.py infra runtime perception rules evaluation interfaces orchestrator tools tests
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync ty check

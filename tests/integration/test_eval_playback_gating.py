@@ -10,8 +10,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from core.base_storage import BaseStorage
-from core.path_manager import PathConfig
+from infra.base_storage import BaseStorage
+from infra.path_manager import PathConfig
 from tests.helpers import (
     AsyncLoopRunner,
     FakeEventBus,
@@ -29,12 +29,12 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
     def setUpClass(cls) -> None:
         ensure_redis_stub()
         ensure_fastapi_stub()
-        from core.event_bus import EventTopic
         from evaluation.flow_evaluation_manager import FlowEvaluationManager
-        from modules.behavior.storage_behavior import BehaviorStorage
-        from modules.gaze.storage_gaze import GazeStorage
-        from modules.voice.storage_voice import VoiceStorage
-        from web.ws_handler import WSHandler
+        from interfaces.ws_handler import WSHandler
+        from perception.behavior.storage_behavior import BehaviorStorage
+        from perception.gaze.storage_gaze import GazeStorage
+        from perception.voice.storage_voice import VoiceStorage
+        from runtime.event_bus import EventTopic
 
         cls.EventTopic = EventTopic
         cls.FlowEvaluationManager = FlowEvaluationManager
@@ -141,7 +141,7 @@ class TestEvalPlaybackGatingIntegration(unittest.TestCase):
                     )
 
                 manager = self.FlowEvaluationManager(
-                    event_bus=bus,
+                    event_bus_middleware=bus,
                     result_dir=result_dir,
                     fps=30.0,
                     model_path="models/evaluation/Qwen3-8B",

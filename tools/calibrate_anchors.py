@@ -26,13 +26,13 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)
 
-from core.config_manager import ConfigManager
-from core.path_manager import PathConfig
-from modules.identity.identity_monitor import IdentityMonitor
-from modules.identity.role_lock import ROLES
-from modules.tracker.multi_object_tracker import MultiObjectTracker
-from modules.tracker.object_detector import ObjectDetector
-from modules.tracker.scene_config import load_scene
+from infra.config_manager import ConfigManager
+from infra.path_manager import PathConfig
+from infra.scene_config import load_scene
+from perception.identity.identity_monitor import IdentityMonitor
+from perception.identity.role_lock import ROLES
+from perception.tracker.multi_object_tracker import MultiObjectTracker
+from perception.tracker.object_detector import ObjectDetector
 
 
 def parse_args() -> argparse.Namespace:

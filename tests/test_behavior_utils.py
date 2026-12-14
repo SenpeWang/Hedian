@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from modules.behavior.behavior_utils import (
+from perception.behavior.behavior_utils import (
     PoseEMAFilter,
     PoseTools,
     angle_at,
@@ -54,9 +54,9 @@ class TestGeometryAndBoxes(unittest.TestCase):
 
     def test_point_and_polygon_distances(self) -> None:
         """点到线段/多边形距离及共享 point_in_polygon 复用验证."""
-        from core.geometry import point_in_polygon as core_pip
+        from infra.geometry import point_in_polygon as infra_pip
 
-        self.assertIs(point_in_polygon, core_pip)
+        self.assertIs(point_in_polygon, infra_pip)
         self.assertAlmostEqual(point_to_segment_distance((5.0, 3.0), (0.0, 0.0), (10.0, 0.0)), 3.0)
         self.assertAlmostEqual(point_to_segment_distance((3.0, 4.0), (0.0, 0.0), (0.0, 0.0)), 5.0)
 

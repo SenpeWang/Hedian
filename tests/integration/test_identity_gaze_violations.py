@@ -9,12 +9,12 @@ import unittest
 
 import numpy as np
 
-from core.config_manager import ConfigManager
-from core.path_manager import PathConfig
-from modules.gaze.gaze_attention import GazeAttentionChecker, GazePoint
-from modules.identity.role_lock import RoleLock
-from modules.identity.station_state import StationMonitor
-from modules.tracker.scene_config import load_scene
+from infra.config_manager import ConfigManager
+from infra.path_manager import PathConfig
+from infra.scene_config import load_scene
+from perception.gaze.gaze_attention import GazeAttentionChecker, GazePoint
+from perception.identity.role_lock import RoleLock
+from perception.identity.station_state import StationMonitor
 from tests.helpers import FakeEventBus, ensure_redis_stub
 
 
@@ -36,10 +36,10 @@ class TestIdentityGazeToRulesIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         ensure_redis_stub()
-        from core.event_bus import EventTopic
         from rules.flow_recorder import FlowEventRecorder
         from rules.info_notice_rule import InfoNoticeRule
         from rules.personnel_status_rule import PersonnelStatusRule
+        from runtime.event_bus import EventTopic
 
         cls.EventTopic = EventTopic
         cls.FlowEventRecorder = FlowEventRecorder

@@ -8,18 +8,20 @@
 
 ```text
 tests/
-├── __init__.py                 # 单元测试包标记
-├── helpers.py                  # ensure_redis_stub / ensure_fastapi_stub / FakeEventBus / FakeRedis / FakeWebSocket / AsyncLoopRunner
-├── test_core.py                # 配置 / PathConfig / 几何 / 原子存储 / InferenceStream / InferenceSync / VisEncoder / 延迟导出
-├── test_rules.py               # RuleRegistry / FlowEventRecorder / 五大规程状态机契约（含超时与负向边界）
-├── test_identity_and_gaze.py   # StationMonitor / RoleLock / GazeAttentionChecker / 场景加载
-├── test_behavior_utils.py      # 几何距离 / IoU / PoseTools / PoseEMAFilter / judge_pointing
-├── test_voice_pipeline.py      # SentenceAssembler / 纠错与设备码 / 词序不变量 / PcmRing / SilenceVad / FixedWindow
-├── test_evaluation_and_web.py  # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / EventBus 离线单测
-├── test_check_no_comments.py   # tools/check_no_comments.py 多语言词法检查回归单测
-├── test_check_docs.py          # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
-├── test_import_contracts.py    # .importlinter 架构分层与纯逻辑重依赖隔离契约单元测试
-└── integration/                # 端到端跨模块逻辑集成测试套件（独立 discover，详见 integration/README.md）
+├── __init__.py                         # 单元测试包标记
+├── helpers.py                          # ensure_redis_stub / ensure_fastapi_stub / FakeEventBus / FakeRedis / FakeWebSocket / AsyncLoopRunner
+├── test_infra.py                       # ConfigManager / PathConfig / 几何 / 场景加载 / 原子落盘 / infra 延迟导出
+├── test_runtime_middleware.py          # EventBusMiddleware / InferenceStreamMiddleware / InferenceSyncMiddleware / VisEncoderMiddleware / runtime 延迟导出
+├── test_orchestrator.py                # expected_sources / CUDA 环境 / PipelineOrchestrator 生命周期与清库单测
+├── test_rules.py                       # RuleRegistry / FlowEventRecorder / 五大规程状态机契约（含超时与负向边界）
+├── test_identity_and_gaze.py           # StationMonitor / RoleLock / GazeAttentionChecker / 场景加载
+├── test_behavior_utils.py              # 几何距离 / IoU / PoseTools / PoseEMAFilter / judge_pointing
+├── test_voice_pipeline.py              # SentenceAssembler / 纠错与设备码 / 词序不变量 / PcmRing / SilenceVad / FixedWindow
+├── test_evaluation_and_interfaces.py   # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / create_app 离线单测
+├── test_check_no_comments.py           # tools/check_no_comments.py 多语言词法检查回归单测
+├── test_check_docs.py                  # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
+├── test_import_contracts.py            # .importlinter 架构分层与纯逻辑重依赖隔离契约单元测试
+└── integration/                        # 端到端跨模块逻辑集成测试套件（独立 discover，详见 integration/README.md）
 ```
 
 ## 测试原则与编写约定

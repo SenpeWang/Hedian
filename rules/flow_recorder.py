@@ -13,8 +13,8 @@ import os
 import threading
 from typing import Any
 
-from core.base_storage import write_json_atomic
-from core.event_bus import EventBus, EventTopic
+from infra.base_storage import write_json_atomic
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("rules.flow_recorder")
 
@@ -22,20 +22,20 @@ logger = logging.getLogger("rules.flow_recorder")
 class FlowEventRecorder:
     """流程事件记录器 — 保存每个流程的开始/结束时间到 rules/flow_events.json."""
 
-    def __init__(self, event_bus: EventBus) -> None:
+    def __init__(self, event_bus_middleware: EventBusMiddleware) -> None:
         """初始化流程事件记录器并订阅流程开始/结束事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
-        self._event_bus = event_bus
+        self._event_bus_middleware = event_bus_middleware
         self._result_dir: str | None = None
         self._active_flows: dict[int, dict[str, Any]] = {}
         self._completed_flows: list[dict[str, Any]] = []
         self._lock = threading.Lock()
 
-        self._event_bus.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
-        self._event_bus.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
+        self._event_bus_middleware.subscribe(EventTopic.FLOW_STARTED, self._on_flow_started)
+        self._event_bus_middleware.subscribe(EventTopic.FLOW_ENDED, self._on_flow_ended)
         logger.info("FlowEventRecorder 已订阅 FLOW_STARTED/FLOW_ENDED")
 
     def reset(self) -> None:

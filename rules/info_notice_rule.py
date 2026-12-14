@@ -13,8 +13,8 @@
 import logging
 from typing import Any
 
-from core.event_bus import EventBus, EventTopic
 from rules.rule_base import FlowRule
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("rules.info_notice")
 
@@ -47,16 +47,16 @@ class InfoNoticeRule(FlowRule):
         """
         return "info_notice"
 
-    def subscribe_events(self, event_bus: EventBus) -> None:
+    def subscribe_events(self, event_bus_middleware: EventBusMiddleware) -> None:
         """订阅本制度关心的事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
-        self._event_bus = event_bus
-        event_bus.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
-        event_bus.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
-        event_bus.subscribe(EventTopic.GAZE_ATTENTION, self._on_gaze_status)
+        self._event_bus_middleware = event_bus_middleware
+        event_bus_middleware.subscribe(EventTopic.VOICE_KEY_MOMENT, self._on_voice_intent)
+        event_bus_middleware.subscribe(EventTopic.BEHAVIOR_HAND_RAISED, self._on_hand_raised)
+        event_bus_middleware.subscribe(EventTopic.GAZE_ATTENTION, self._on_gaze_status)
 
     def _start_flow(self, timestamp: float, source: str) -> None:
         """启动信息通报流程.

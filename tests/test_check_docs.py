@@ -21,15 +21,15 @@ class TestCheckDocs(unittest.TestCase):
     def test_missing_readme_and_unlisted_file_detected(self) -> None:
         """目录缺少 README 或源码未被 README 列出时能准确检出."""
         with tempfile.TemporaryDirectory() as tmp:
-            core_dir = os.path.join(tmp, "core")
-            os.makedirs(core_dir, exist_ok=True)
+            infra_dir = os.path.join(tmp, "infra")
+            os.makedirs(infra_dir, exist_ok=True)
             with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as file_obj:
-                file_obj.write("[core](core/README.md)\n")
-            with open(os.path.join(core_dir, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("[infra](infra/README.md)\n")
+            with open(os.path.join(infra_dir, "README.md"), "w", encoding="utf-8") as file_obj:
                 file_obj.write("`alpha.py`\n")
-            with open(os.path.join(core_dir, "alpha.py"), "w", encoding="utf-8") as file_obj:
+            with open(os.path.join(infra_dir, "alpha.py"), "w", encoding="utf-8") as file_obj:
                 file_obj.write("")
-            with open(os.path.join(core_dir, "beta.py"), "w", encoding="utf-8") as file_obj:
+            with open(os.path.join(infra_dir, "beta.py"), "w", encoding="utf-8") as file_obj:
                 file_obj.write("")
 
             req_issues = check_docs.check_required_readmes(tmp)
@@ -38,7 +38,7 @@ class TestCheckDocs(unittest.TestCase):
             cov_issues = check_docs.check_dir_file_coverage(tmp)
             self.assertEqual(
                 cov_issues,
-                ["core/README.md does not list source file: beta.py"],
+                ["infra/README.md does not list source file: beta.py"],
             )
 
     def test_stale_tree_entry_detected(self) -> None:
@@ -70,15 +70,15 @@ class TestCheckDocs(unittest.TestCase):
 
     def test_pr_diff_warnings(self) -> None:
         """变更目录源码未改 README 或变更契约未改 API.md 时生成同步提醒."""
-        warn_only = check_docs.collect_doc_sync_warnings(["rules/normal_comm_rule.py", "web/http_server.py"])
+        warn_only = check_docs.collect_doc_sync_warnings(["rules/normal_comm_rule.py", "interfaces/http_server.py"])
         self.assertTrue(any("rules/README.md" in msg for msg in warn_only))
-        self.assertTrue(any("web/README.md" in msg for msg in warn_only))
+        self.assertTrue(any("interfaces/README.md" in msg for msg in warn_only))
         self.assertTrue(any("API.md" in msg for msg in warn_only))
 
         synced = check_docs.collect_doc_sync_warnings(["rules/normal_comm_rule.py", "rules/README.md"])
         self.assertEqual(synced, [])
 
-        self.assertEqual(check_docs.collect_doc_sync_warnings(["web/README.md"]), [])
+        self.assertEqual(check_docs.collect_doc_sync_warnings(["interfaces/README.md"]), [])
         self.assertEqual(check_docs.collect_doc_sync_warnings([".github/workflows/lint.yml"]), [])
 
     def test_config_sections_documented_flags_missing(self) -> None:
@@ -131,8 +131,8 @@ class TestCheckDocs(unittest.TestCase):
         """工作区 porcelain 解析与本地文档同步提醒应准确覆盖重命名和未跟踪文件."""
         porcelain = (
             " M rules/normal_comm_rule.py\n"
-            "?? modules/voice/new_helper.py\n"
-            "R  web/old.py -> web/http_server.py\n"
+            "?? perception/voice/new_helper.py\n"
+            "R  interfaces/old.py -> interfaces/http_server.py\n"
             ' M "命名规范.md"\n'
         )
         parsed = check_docs._parse_porcelain_paths(porcelain)
@@ -140,31 +140,31 @@ class TestCheckDocs(unittest.TestCase):
             parsed,
             [
                 "rules/normal_comm_rule.py",
-                "modules/voice/new_helper.py",
-                "web/http_server.py",
+                "perception/voice/new_helper.py",
+                "interfaces/http_server.py",
                 "命名规范.md",
             ],
         )
         reminders = check_docs.collect_doc_sync_warnings(parsed)
         self.assertTrue(any("rules/README.md" in msg for msg in reminders))
-        self.assertTrue(any("modules/voice/README.md" in msg for msg in reminders))
-        self.assertTrue(any("web/README.md" in msg for msg in reminders))
+        self.assertTrue(any("perception/voice/README.md" in msg for msg in reminders))
+        self.assertTrue(any("interfaces/README.md" in msg for msg in reminders))
         self.assertTrue(any("API.md" in msg for msg in reminders))
 
     def test_layered_agents_md_broken_link_detected(self) -> None:
         """子目录分层 AGENTS.md 中的失效相对链接会被 check_relative_links 检出."""
         with tempfile.TemporaryDirectory() as temp_root:
-            core_dir = os.path.join(temp_root, "core")
-            os.makedirs(core_dir, exist_ok=True)
+            infra_dir = os.path.join(temp_root, "infra")
+            os.makedirs(infra_dir, exist_ok=True)
             with open(os.path.join(temp_root, "AGENTS.md"), "w", encoding="utf-8") as file_obj:
-                file_obj.write("[core](core/AGENTS.md)\n")
-            with open(os.path.join(core_dir, "AGENTS.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("[infra](infra/AGENTS.md)\n")
+            with open(os.path.join(infra_dir, "AGENTS.md"), "w", encoding="utf-8") as file_obj:
                 file_obj.write("[root](../AGENTS.md)\n[missing](../no_such_doc.md)\n")
 
             link_issues = check_docs.check_relative_links(temp_root)
 
             self.assertEqual(len(link_issues), 1)
-            self.assertIn("core/AGENTS.md: broken relative link -> ../no_such_doc.md", link_issues[0])
+            self.assertIn("infra/AGENTS.md: broken relative link -> ../no_such_doc.md", link_issues[0])
 
     def test_claude_md_is_symlink_to_agents_md(self) -> None:
         """根目录 CLAUDE.md 始终为指向 AGENTS.md 的相对软链接，避免双份配置漂移."""

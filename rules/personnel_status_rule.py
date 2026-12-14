@@ -14,9 +14,9 @@ import logging
 import os
 from typing import Any
 
-from core.base_storage import write_json_atomic
-from core.event_bus import EventBus, EventTopic
+from infra.base_storage import write_json_atomic
 from rules.rule_base import BaseRule
+from runtime.event_bus import EventBusMiddleware, EventTopic
 
 logger = logging.getLogger("rules.personnel_status")
 
@@ -35,7 +35,7 @@ class PersonnelStatusRule(BaseRule):
                 缺省值即规程口径（视线离开盘台 60s、无人值守 10s）.
         """
         self._config = config or {}
-        self._event_bus: EventBus | None = None
+        self._event_bus_middleware: EventBusMiddleware | None = None
 
         self._gaze_away_sec = float(self._config.get("gaze_away_sec", 60.0))
         self._no_people_sec = float(self._config.get("no_people_sec", 10.0))
@@ -57,16 +57,16 @@ class PersonnelStatusRule(BaseRule):
         """
         return "personnel_status"
 
-    def subscribe_events(self, event_bus: EventBus) -> None:
+    def subscribe_events(self, event_bus_middleware: EventBusMiddleware) -> None:
         """订阅本制度关心的事件.
 
         Args:
-            event_bus: 事件总线.
+            event_bus_middleware: 事件总线中间件.
         """
-        self._event_bus = event_bus
-        event_bus.subscribe(EventTopic.GAZE_ALERT, self._on_gaze_alert)
-        event_bus.subscribe(EventTopic.TRACKER_HEADCOUNT, self._on_people_count)
-        event_bus.subscribe(EventTopic.IDENTITY_AWAY, self._on_identity_away)
+        self._event_bus_middleware = event_bus_middleware
+        event_bus_middleware.subscribe(EventTopic.GAZE_ALERT, self._on_gaze_alert)
+        event_bus_middleware.subscribe(EventTopic.TRACKER_HEADCOUNT, self._on_people_count)
+        event_bus_middleware.subscribe(EventTopic.IDENTITY_AWAY, self._on_identity_away)
 
     def set_result_dir(self, result_dir: str) -> None:
         """设置结果目录（违规明细落盘位置）.
