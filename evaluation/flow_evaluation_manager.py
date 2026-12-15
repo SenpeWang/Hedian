@@ -38,6 +38,10 @@ class FlowEvaluationManager:
         sync_fn: Callable[[str, dict[str, Any]], None] | None = None,
         direct_fn: Callable[[str, dict[str, Any]], None] | None = None,
         get_playback_sec_fn: Callable[[], float] | None = None,
+        redis_host: str = "localhost",
+        redis_port: int = 6379,
+        redis_db: int = 0,
+        redis_client: Any | None = None,
     ) -> None:
         """初始化流程评估编排器.
 
@@ -49,6 +53,10 @@ class FlowEvaluationManager:
             sync_fn: 经过中间件对齐的系统通知推送函数（flow_start/flow_end）.
             direct_fn: 完全绕过中间件的评估流式直推函数（WebSocket 文本通道）.
             get_playback_sec_fn: 获取前端实际画面播放秒数的函数.
+            redis_host: Redis 主机地址，默认 localhost.
+            redis_port: Redis 端口，默认 6379.
+            redis_db: Redis 数据库编号，默认 0.
+            redis_client: 可选自定义 Redis 客户端（用于测试或连接复用）.
         """
         self._event_bus_middleware: EventBusMiddleware = event_bus_middleware
         self._result_dir: str = result_dir
@@ -60,8 +68,13 @@ class FlowEvaluationManager:
         if model_path is None:
             model_path = "models/evaluation/Qwen3-8B"
 
-        redis_client = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
-        self._data_extractor = FlowDataExtractor(result_dir, redis_client=redis_client)
+        eval_redis_client = redis_client or redis.Redis(
+            host=redis_host,
+            port=redis_port,
+            db=redis_db,
+            decode_responses=True,
+        )
+        self._data_extractor = FlowDataExtractor(result_dir, redis_client=eval_redis_client)
 
         self._qwen_evaluator = QwenEvaluator(model_path=model_path, eval_gpu=os.environ.get("_EVAL_GPU", "1"))
 
@@ -72,6 +85,7 @@ class FlowEvaluationManager:
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self._eval_futures: dict[Any, concurrent.futures.Future] = {}
         self._eval_lock = threading.Lock()
+        self._cancel_event: threading.Event = threading.Event()
 
         self._qwen_dir = os.path.join(result_dir, "qwen")
         os.makedirs(self._qwen_dir, exist_ok=True)
@@ -95,11 +109,13 @@ class FlowEvaluationManager:
         logger.info(f"FlowEvaluationManager 结果目录更新为: {result_dir}")
 
     def reset(self) -> None:
-        """重置评估编排器状态，清理历史任务与缓存."""
+        """重置评估编排器状态，置位取消信号并清理历史任务与缓存."""
         with self._lock:
             self._completed_flows.clear()
             self._segment_reports.clear()
         with self._eval_lock:
+            self._cancel_event.set()
+            self._cancel_event = threading.Event()
             for future_item in self._eval_futures.values():
                 if not future_item.done():
                     future_item.cancel()
@@ -161,8 +177,9 @@ class FlowEvaluationManager:
 
         logger.info(f"收到流程结束事件 flow_id={flow_id}，提交后台异步评估")
 
-        future = self._executor.submit(self._process_flow_pipeline, payload)
         with self._eval_lock:
+            cancel_event = self._cancel_event
+            future = self._executor.submit(self._process_flow_pipeline, payload, cancel_event)
             self._eval_futures[flow_id] = future
         future.add_done_callback(
             lambda completed_future, flow_identifier=flow_id: self._on_pipeline_done(completed_future, flow_identifier)
@@ -187,12 +204,21 @@ class FlowEvaluationManager:
                 exc_info=True,
             )
 
-    def _process_flow_pipeline(self, flow: dict[str, Any]) -> None:
+    def _process_flow_pipeline(
+        self,
+        flow: dict[str, Any],
+        cancel_event: threading.Event | None = None,
+    ) -> None:
         """后台独立 Worker：等待模块 ➔ 提取事实 ➔ 大模型推理 ➔ 存盘推流.
 
         Args:
-            flow (Dict[str, Any]): 流程基础元数据字典.
+            flow: 流程基础元数据字典.
+            cancel_event: 当轮评估关联的取消信号，置位后中止提取与推流.
         """
+        active_cancel = cancel_event if cancel_event is not None else self._cancel_event
+        if active_cancel.is_set():
+            return
+
         flow_id = int(flow.get("flow_id", 0))
         flow_type = str(flow.get("flow_type", "unknown"))
         start_sec = float(flow.get("flow_start_sec", 0.0))
@@ -200,8 +226,15 @@ class FlowEvaluationManager:
 
         logger.info(f"[flow_id={flow_id}] 检查并等待各算法模块推理进度到达 {end_sec:.2f}s...")
         voice_events, tracker_events, gaze_events, behavior_events = self._data_extractor.extract(
-            start_sec, end_sec, wait=True, timeout=90
+            start_sec,
+            end_sec,
+            wait=True,
+            timeout=90,
+            cancel_event=active_cancel,
         )
+        if active_cancel.is_set():
+            logger.info(f"[flow_id={flow_id}] 评估任务已在提取阶段被取消，跳过后续 Qwen 推理")
+            return
 
         flow_data: dict[str, Any] = {
             "flow_id": flow_id,
@@ -234,11 +267,11 @@ class FlowEvaluationManager:
         def wait_playback_reached() -> None:
             """在推流前等待前端画面播放到达流程结束时刻（附带 60.0 秒安全超时保护）."""
             nonlocal has_playback_waited
-            if has_playback_waited or not self._get_playback_sec_fn:
+            if has_playback_waited or not self._get_playback_sec_fn or active_cancel.is_set():
                 return
             target_sec = max(0.0, end_sec - 0.5)
             wait_start = time.time()
-            while True:
+            while not active_cancel.is_set():
                 current_playback = self._get_playback_sec_fn()
                 if current_playback >= target_sec:
                     break
@@ -249,7 +282,7 @@ class FlowEvaluationManager:
                         f"当前={current_playback:.2f}s，强制放行"
                     )
                     break
-                time.sleep(0.1)
+                active_cancel.wait(0.1)
             has_playback_waited = True
 
         def stream_callback(text_chunk: str) -> None:
@@ -258,7 +291,11 @@ class FlowEvaluationManager:
             Args:
                 text_chunk: Qwen 流式返回的单个文本片段.
             """
+            if active_cancel.is_set():
+                return
             wait_playback_reached()
+            if active_cancel.is_set():
+                return
             if self._direct_fn:
                 self._direct_fn(
                     "segment_report_stream",
@@ -297,6 +334,10 @@ class FlowEvaluationManager:
                 "report_text": f"评估失败: {eval_error}",
                 "prompt": "",
             }
+
+        if active_cancel.is_set():
+            logger.info(f"[flow_id={flow_id}] 评估任务已取消，跳过落盘与 WS 推送")
+            return
 
         self._save_flow_llm_response(flow_id, report, flow_data)
 

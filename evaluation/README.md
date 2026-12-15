@@ -15,8 +15,8 @@ evaluation/
 
 ## 工作链路、配置与产物
 
-1. **事件触发**：`FlowEvaluationManager` 订阅 `EventTopic.FLOW_STARTED` 与 `EventTopic.FLOW_ENDED`，仅在流程结束时触发评估调度。
-2. **证据等待与抽取**：`FlowDataExtractor.extract()` 检查 Redis `inference:progress` 与 `inference:source_done`，确保启用模块进度已覆盖 `[start_sec, end_sec]` 后，从 `{result_dir}/{source}/{source}_key_moments.json` 汇总 `voice`、`tracker`、`gaze`、`behavior` 证据。
+1. **事件触发与隔离/取消**：`FlowEvaluationManager` 订阅 `EventTopic.FLOW_STARTED` 与 `EventTopic.FLOW_ENDED`，接收上游传入的 `redis_host` / `redis_port` / `redis_db` 以保障多实例隔离；调用 `reset()` 时会置位当轮取消信号，使在途异步抽取与等待立即中止而不误触大模型推理。
+2. **证据等待与抽取**：`FlowDataExtractor.extract()` 检查 Redis `inference:progress` 与 `inference:source_done`，确保启用模块进度已覆盖 `[start_sec, end_sec]`（并支持 `cancel_event` 提前退出）后，从 `{result_dir}/{source}/{source}_key_moments.json` 汇总 `voice`、`tracker`、`gaze`、`behavior` 证据。
 3. **显存隔离与直推**：`QwenEvaluator` 按 `app.gpu_map.evaluation` 启动独立子进程加载本地 `evaluation.model_path`（强制离线 `HF_HUB_OFFLINE=1`），经 `direct_fn` 流式推送 `segment_report_stream` 与终态 `segment_report`（前端播放进度到达流程结束时刻即放行，超时 60s 强放行），**进程退出即回收全部约 16GB 显存**。
 4. **落盘产物**：流程证据事实写入 `{result_dir}/evaluation/extracted_{flow_type}_{flow_id}.json`；模型原始输出与结构化结果写入 `{result_dir}/qwen/`。
 

@@ -43,20 +43,30 @@ def setup_logger(name: str | None = None, level: int = logging.INFO) -> logging.
 
 
 def add_root_file_handler(log_file: str, level: int = logging.INFO) -> None:
-    """向 root logger 追加文件 handler.
+    """向 root logger 追加文件 handler（同路径去重避免重复写入）.
 
-    多进程场景下每个子进程各自调用一次, 使日志同时写控制台与文件.
+    多进程场景下每个子进程各自调用一次, 使日志同时写控制台与文件;
+    若 root logger 已挂载指向同一绝对路径的 FileHandler 则直接跳过.
 
     Args:
         log_file: 日志文件路径, 父目录不存在时自动创建.
         level: handler 的日志级别, 默认 INFO.
     """
-    log_path = Path(log_file)
+    resolved_path = os.path.abspath(log_file)
+    root_logger = logging.getLogger()
+    for existing_handler in root_logger.handlers:
+        if (
+            isinstance(existing_handler, logging.FileHandler)
+            and os.path.abspath(existing_handler.baseFilename) == resolved_path
+        ):
+            return
+
+    log_path = Path(resolved_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
+    file_handler = logging.FileHandler(resolved_path, encoding="utf-8")
     file_handler.setLevel(level)
     file_handler.setFormatter(logging.Formatter(_FMT, datefmt=_DATEFMT))
-    logging.getLogger().addHandler(file_handler)
+    root_logger.addHandler(file_handler)
 
 
 def redirect_file_logger(new_log_file_path: str) -> None:

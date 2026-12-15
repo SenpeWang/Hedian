@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ import numpy as np
 from infra.base_storage import BaseStorage, write_json_atomic
 from infra.config_manager import ConfigManager
 from infra.geometry import point_in_polygon
+from infra.logger import add_root_file_handler, redirect_file_logger
 from infra.path_manager import PathConfig
 from infra.scene_config import IDENTITIES, SceneConfig, load_scene
 from tests.helpers import ensure_redis_stub
@@ -185,6 +187,34 @@ class TestStorageAndLazyExports(unittest.TestCase):
         self.assertIn("BaseModule", perception.__all__)
         with self.assertRaises(AttributeError):
             _ = infra.NoSuchSymbolXYZ
+
+    def test_add_root_file_handler_deduplicates_same_path(self) -> None:
+        """同路径重复调用 add_root_file_handler 时仅保留单个 FileHandler."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_path = os.path.join(temp_dir, "run.log")
+            redundant_path = os.path.join(temp_dir, ".", "run.log")
+
+            try:
+                add_root_file_handler(log_path)
+                add_root_file_handler(redundant_path)
+
+                root_logger = logging.getLogger()
+                matching_handlers = [
+                    handler
+                    for handler in root_logger.handlers
+                    if isinstance(handler, logging.FileHandler)
+                    and os.path.abspath(handler.baseFilename) == os.path.abspath(log_path)
+                ]
+                self.assertEqual(len(matching_handlers), 1)
+
+                logging.getLogger("test.dedup").info("single_entry_check")
+                for handler in matching_handlers:
+                    handler.flush()
+
+                log_text = Path(log_path).read_text(encoding="utf-8")
+                self.assertEqual(log_text.count("single_entry_check"), 1)
+            finally:
+                redirect_file_logger("")
 
 
 if __name__ == "__main__":

@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from tests.helpers import (
     AsyncLoopRunner,
@@ -135,6 +138,95 @@ class TestFlowDataExtractorLogic(unittest.TestCase):
             extractor = self.FlowDataExtractor(temp_dir, redis_client=fake_redis)
             progress = extractor._get_all_module_progress()
             self.assertEqual(progress, {"tracker.tracking": 22.5})
+
+    def test_extract_aborts_immediately_when_cancel_event_is_set(self) -> None:
+        """cancel_event 置位时立即中止等待并返回空四元组."""
+        fake_redis = FakeRedis()
+        fake_redis.hset("inference:progress", "tracker.tracking", "1.0")
+        cancel_event = threading.Event()
+        cancel_event.set()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            extractor = self.FlowDataExtractor(temp_dir, redis_client=fake_redis)
+            started_at = time.monotonic()
+            voice_ev, tracker_ev, gaze_ev, behavior_ev = extractor.extract(
+                10.0,
+                20.0,
+                wait=True,
+                timeout=30,
+                cancel_event=cancel_event,
+            )
+            elapsed_sec = time.monotonic() - started_at
+
+            self.assertLess(elapsed_sec, 0.5)
+            self.assertEqual((voice_ev, tracker_ev, gaze_ev, behavior_ev), ([], [], [], []))
+
+
+class TestFlowEvaluationManagerLogic(unittest.TestCase):
+    """FlowEvaluationManager Redis 连接透传与取消生命周期单测."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        ensure_redis_stub()
+        from evaluation.flow_evaluation_manager import FlowEvaluationManager
+        from runtime.event_bus import EventTopic
+
+        cls.FlowEvaluationManager = FlowEvaluationManager
+        cls.EventTopic = EventTopic
+
+    def test_manager_forwards_custom_redis_connection_params(self) -> None:
+        """初始化时将指定 redis_host/redis_port/redis_db 透传给进度查询客户端."""
+        bus = FakeEventBus()
+        fake_redis = FakeRedis(decode_responses=True)
+
+        with tempfile.TemporaryDirectory() as temp_dir, patch("redis.Redis", return_value=fake_redis) as redis_ctor:
+            self.FlowEvaluationManager(
+                event_bus_middleware=bus,
+                result_dir=temp_dir,
+                redis_host="10.0.0.2",
+                redis_port=6380,
+                redis_db=13,
+            )
+
+        redis_ctor.assert_called_once_with(host="10.0.0.2", port=6380, db=13, decode_responses=True)
+
+    def test_reset_cancels_in_flight_evaluation_without_invoking_qwen(self) -> None:
+        """reset 置位取消事件后, 在途提取任务在清库后立即退出且不触发 Qwen."""
+        bus = FakeEventBus()
+        fake_redis = FakeRedis(decode_responses=True)
+        fake_redis.hset("inference:progress", "behavior.video_pop", "5.0")
+        eval_calls: list[dict[str, object]] = []
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manager = self.FlowEvaluationManager(
+                event_bus_middleware=bus,
+                result_dir=temp_dir,
+                redis_client=fake_redis,
+            )
+            manager._qwen_evaluator.evaluate = lambda flow_payload, stream_callback=None, total_flows=0: (
+                eval_calls.append(flow_payload) or {}
+            )
+
+            bus.publish(
+                self.EventTopic.FLOW_ENDED,
+                {
+                    "flow_id": 1,
+                    "flow_type": "normal_comm",
+                    "flow_start_sec": 20.0,
+                    "flow_end_sec": 25.0,
+                },
+                timestamp=25.0,
+            )
+            time.sleep(0.1)
+
+            manager.reset()
+            fake_redis.flushdb()
+            manager.finalize()
+            manager._executor.shutdown(wait=True)
+
+            self.assertEqual(eval_calls, [])
+            self.assertFalse(os.path.exists(os.path.join(temp_dir, "evaluation", "extracted_normal_comm_1.json")))
+            self.assertFalse(os.path.exists(os.path.join(temp_dir, "qwen", "qwen_response_normal_comm_1.json")))
 
 
 class TestInterfacesLayerUnit(unittest.TestCase):
