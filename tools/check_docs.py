@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -14,6 +15,22 @@ import yaml
 
 MIN_SVG_FONT_SIZE: float = 10.0
 FORBIDDEN_SVG_TAGS: set[str] = {"foreignobject", "script", "link"}
+
+RETIRED_LEGACY_DIRS: tuple[str, ...] = ("core", "modules", "web")
+MANAGED_TOP_LEVEL_DIRS: tuple[str, ...] = (
+    "infra",
+    "runtime",
+    "perception",
+    "rules",
+    "evaluation",
+    "interfaces",
+    "orchestrator",
+    "tools",
+    "tests",
+    "frontend",
+    "assets",
+)
+INLINE_CODE_PATH_EXTENSIONS: tuple[str, ...] = (".py", ".ts", ".vue", ".css", ".svg", ".md")
 
 MANAGED_PY_DIRS: tuple[str, ...] = (
     "infra",
@@ -179,6 +196,18 @@ def check_stale_tree_entries(repo_root: str) -> list[str]:
     return issues
 
 
+def _collect_doc_paths(repo_root: str) -> list[str]:
+    doc_rel_paths: list[str] = [
+        rel_path for rel_path in TRACKED_ROOT_DOCS if os.path.isfile(os.path.join(repo_root, rel_path))
+    ]
+    for rel_dir in MANAGED_ALL_DIRS:
+        for filename in ("README.md", "AGENTS.md"):
+            doc_rel = f"{rel_dir}/{filename}"
+            if os.path.isfile(os.path.join(repo_root, doc_rel)):
+                doc_rel_paths.append(doc_rel)
+    return doc_rel_paths
+
+
 def check_relative_links(repo_root: str) -> list[str]:
     """Verify all relative Markdown links across root and directory docs resolve.
 
@@ -189,14 +218,7 @@ def check_relative_links(repo_root: str) -> list[str]:
         List of violation messages.
     """
     issues: list[str] = []
-    doc_rel_paths: list[str] = [
-        rel_path for rel_path in TRACKED_ROOT_DOCS if os.path.isfile(os.path.join(repo_root, rel_path))
-    ]
-    for rel_dir in MANAGED_ALL_DIRS:
-        for filename in ("README.md", "AGENTS.md"):
-            doc_rel = f"{rel_dir}/{filename}"
-            if os.path.isfile(os.path.join(repo_root, doc_rel)):
-                doc_rel_paths.append(doc_rel)
+    doc_rel_paths = _collect_doc_paths(repo_root)
 
     link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
     fence_pattern = re.compile(r"```[\s\S]*?```")
@@ -212,6 +234,227 @@ def check_relative_links(repo_root: str) -> list[str]:
             resolved = os.path.normpath(os.path.join(base_dir, raw_target))
             if not os.path.exists(resolved):
                 issues.append(f"{doc_rel}: broken relative link -> {raw_target}")
+    return issues
+
+
+def _extract_str_constants(stmts: Sequence[ast.stmt]) -> dict[str, str]:
+    constants: dict[str, str] = {}
+    for stmt in stmts:
+        target_name: str | None = None
+        value_node: ast.expr | None = None
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            target_name = stmt.targets[0].id
+            value_node = stmt.value
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            target_name = stmt.target.id
+            value_node = stmt.value
+        if (
+            target_name
+            and re.fullmatch(r"[A-Z][A-Z0-9_]+", target_name)
+            and isinstance(value_node, ast.Constant)
+            and isinstance(value_node.value, str)
+        ):
+            constants[target_name] = value_node.value
+    return constants
+
+
+def check_event_topics_documented(repo_root: str) -> list[str]:
+    """Verify EventTopic constants in runtime/event_bus.py stay in bidirectional sync with API.md.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        List of violation messages.
+    """
+    event_bus_path = os.path.join(repo_root, "runtime", "event_bus.py")
+    api_doc_path = os.path.join(repo_root, "API.md")
+    if not os.path.isfile(event_bus_path) or not os.path.isfile(api_doc_path):
+        return []
+
+    tree = ast.parse(_read_text(event_bus_path), filename=event_bus_path)
+    code_topics: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "EventTopic":
+            code_topics.update(_extract_str_constants(node.body))
+
+    if not code_topics:
+        return []
+
+    topic_row_pattern = re.compile(r"^\|\s*`([A-Z][A-Z0-9_]+)`\s*\|\s*`([a-z0-9_.]+)`\s*\|", re.MULTILINE)
+    doc_topics: dict[str, str] = {
+        match.group(1): match.group(2) for match in topic_row_pattern.finditer(_read_text(api_doc_path))
+    }
+
+    issues: list[str] = []
+    for const_name, topic_value in sorted(code_topics.items()):
+        if const_name not in doc_topics:
+            issues.append(f"EventTopic.{const_name} ({topic_value}) is missing from API.md")
+        elif doc_topics[const_name] != topic_value:
+            issues.append(
+                f"API.md topic mismatch for EventTopic.{const_name}: "
+                f"doc={doc_topics[const_name]!r}, code={topic_value!r}"
+            )
+    for const_name in sorted(doc_topics):
+        if const_name not in code_topics:
+            issues.append(f"API.md documents nonexistent EventTopic.{const_name}")
+    return issues
+
+
+def check_http_routes_documented(repo_root: str) -> list[str]:
+    """Verify FastAPI HTTP/WS routes in interfaces/http_server.py stay synced with API.md.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        List of violation messages.
+    """
+    http_server_path = os.path.join(repo_root, "interfaces", "http_server.py")
+    api_doc_path = os.path.join(repo_root, "API.md")
+    if not os.path.isfile(http_server_path) or not os.path.isfile(api_doc_path):
+        return []
+
+    tree = ast.parse(_read_text(http_server_path), filename=http_server_path)
+    route_methods = {"get", "post", "put", "delete", "patch", "websocket"}
+    code_routes: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for decorator in node.decorator_list:
+            if (
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Attribute)
+                and decorator.func.attr in route_methods
+                and decorator.args
+                and isinstance(decorator.args[0], ast.Constant)
+                and isinstance(decorator.args[0].value, str)
+                and decorator.args[0].value.startswith("/")
+            ):
+                method_label = "WS" if decorator.func.attr == "websocket" else decorator.func.attr.upper()
+                code_routes.add((method_label, decorator.args[0].value))
+
+    if not code_routes:
+        return []
+
+    route_row_pattern = re.compile(
+        r"^\|\s*\d+\s*\|\s*`(GET|POST|PUT|DELETE|PATCH|WS)`\s*\|\s*`(/[^`]+)`\s*\|",
+        re.MULTILINE,
+    )
+    doc_routes: set[tuple[str, str]] = {
+        (match.group(1), match.group(2)) for match in route_row_pattern.finditer(_read_text(api_doc_path))
+    }
+
+    issues: list[str] = []
+    for method_label, route_path in sorted(code_routes - doc_routes):
+        issues.append(f"HTTP/WS route `{method_label} {route_path}` is missing from API.md")
+    for method_label, route_path in sorted(doc_routes - code_routes):
+        issues.append(f"API.md documents nonexistent route `{method_label} {route_path}`")
+    return issues
+
+
+def check_redis_keys_documented(repo_root: str) -> list[str]:
+    """Verify Redis key constants and prefixes stay in bidirectional sync with API.md.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        List of violation messages.
+    """
+    api_doc_path = os.path.join(repo_root, "API.md")
+    if not os.path.isfile(api_doc_path):
+        return []
+
+    code_keys: set[str] = set()
+    stream_path = os.path.join(repo_root, "runtime", "inference_stream.py")
+    if os.path.isfile(stream_path):
+        stream_tree = ast.parse(_read_text(stream_path), filename=stream_path)
+        for name, key_value in _extract_str_constants(stream_tree.body).items():
+            if name.startswith("KEY_"):
+                code_keys.add(key_value)
+
+    vis_path = os.path.join(repo_root, "runtime", "vis_encoder.py")
+    if os.path.isfile(vis_path):
+        vis_tree = ast.parse(_read_text(vis_path), filename=vis_path)
+        vis_constants = _extract_str_constants(vis_tree.body)
+        if "KEY_PREFIX" in vis_constants:
+            code_keys.add(vis_constants["KEY_PREFIX"])
+
+    bus_path = os.path.join(repo_root, "runtime", "event_bus.py")
+    if os.path.isfile(bus_path):
+        bus_tree = ast.parse(_read_text(bus_path), filename=bus_path)
+        for node in bus_tree.body:
+            if isinstance(node, ast.ClassDef) and node.name == "EventBusMiddleware":
+                bus_constants = _extract_str_constants(node.body)
+                if "STREAM_PREFIX" in bus_constants:
+                    code_keys.add(bus_constants["STREAM_PREFIX"])
+
+    http_path = os.path.join(repo_root, "interfaces", "http_server.py")
+    if os.path.isfile(http_path):
+        http_tree = ast.parse(_read_text(http_path), filename=http_path)
+        for node in ast.walk(http_tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "set"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and ":" in node.args[0].value
+            ):
+                code_keys.add(node.args[0].value)
+
+    if not code_keys:
+        return []
+
+    redis_row_pattern = re.compile(
+        r"^\|\s*`([a-z0-9_:{}\\|]+)`\s*\|\s*(Hash|Stream|String|List|Set|ZSet)\s*\|",
+        re.MULTILINE,
+    )
+    doc_keys: set[str] = {
+        re.sub(r"\{[^}]+\}$", "", match.group(1).replace("\\|", "|"))
+        for match in redis_row_pattern.finditer(_read_text(api_doc_path))
+    }
+
+    issues: list[str] = []
+    for key_name in sorted(code_keys - doc_keys):
+        issues.append(f"Redis key/prefix `{key_name}` is missing from API.md")
+    for key_name in sorted(doc_keys - code_keys):
+        issues.append(f"API.md documents nonexistent Redis key/prefix `{key_name}`")
+    return issues
+
+
+def check_inline_code_paths(repo_root: str) -> list[str]:
+    """Verify inline code paths in docs exist and do not reference retired legacy directories.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        List of violation messages.
+    """
+    issues: list[str] = []
+    doc_rel_paths = _collect_doc_paths(repo_root)
+    fence_pattern = re.compile(r"```[\s\S]*?```")
+    inline_code_pattern = re.compile(r"`([^`\r\n]+)`")
+    retired_prefixes = tuple(f"{dirname}/" for dirname in RETIRED_LEGACY_DIRS)
+    managed_prefixes = tuple(f"{dirname}/" for dirname in MANAGED_TOP_LEVEL_DIRS)
+
+    for doc_rel in doc_rel_paths:
+        text = fence_pattern.sub("", _read_text(os.path.join(repo_root, doc_rel)))
+        for match in inline_code_pattern.finditer(text):
+            raw_token = match.group(1).strip()
+            candidate = raw_token.split("#", 1)[0].strip()
+            if not candidate or any(marker in candidate for marker in ("*", "{", "}", "<", ">", "...", " ")):
+                continue
+            if candidate.startswith(retired_prefixes):
+                issues.append(f"{doc_rel}: retired legacy directory reference -> {raw_token}")
+                continue
+            if candidate.startswith(managed_prefixes) and candidate.endswith(INLINE_CODE_PATH_EXTENSIONS):
+                target_abs = os.path.normpath(os.path.join(repo_root, candidate))
+                if not os.path.exists(target_abs):
+                    issues.append(f"{doc_rel}: nonexistent code/doc path reference -> {raw_token}")
     return issues
 
 
@@ -338,6 +581,10 @@ def run_all_checks(repo_root: str) -> list[str]:
     issues.extend(check_stale_tree_entries(repo_root))
     issues.extend(check_relative_links(repo_root))
     issues.extend(check_config_sections_documented(repo_root))
+    issues.extend(check_event_topics_documented(repo_root))
+    issues.extend(check_http_routes_documented(repo_root))
+    issues.extend(check_redis_keys_documented(repo_root))
+    issues.extend(check_inline_code_paths(repo_root))
     issues.extend(check_svg_assets(repo_root))
     return issues
 
@@ -465,25 +712,41 @@ def main(argv: Sequence[str] | None = None, repo_root: str | None = None) -> int
         action="store_true",
         help="Emit doc-sync reminders for current uncommitted git working-tree changes",
     )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail unconditionally with exit code 1 when modified directories/contracts lack doc updates",
+    )
     args = parser.parse_args(argv)
     resolved_root = repo_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     if args.pr_diff:
         changed = _git_changed_files(resolved_root, args.pr_diff[0], args.pr_diff[1])
         warnings = collect_doc_sync_warnings(changed)
-        for warning in warnings:
-            print(f"::warning::{warning}")
         if not warnings:
             print("PR doc-sync check: no missing doc reminders.")
+            return 0
+        if args.strict:
+            for warning in warnings:
+                print(f"::error::{warning}")
+            print("::error::Doc sync gate blocked this PR. Update the corresponding README.md / API.md.")
+            return 1
+        for warning in warnings:
+            print(f"::warning::{warning}")
         return 0
 
     if args.working_tree:
         changed = _git_working_tree_files(resolved_root)
         warnings = collect_doc_sync_warnings(changed)
-        for warning in warnings:
-            print(f"DOC SYNC REMINDER: {warning}")
         if not warnings:
             print("Working-tree doc-sync check: no missing doc reminders.")
+            return 0
+        if args.strict:
+            for warning in warnings:
+                print(f"DOC SYNC ERROR: {warning}")
+            return 1
+        for warning in warnings:
+            print(f"DOC SYNC REMINDER: {warning}")
         return 0
 
     issues = run_all_checks(resolved_root)

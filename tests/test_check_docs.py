@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools import check_docs
 
@@ -173,6 +174,190 @@ class TestCheckDocs(unittest.TestCase):
 
         self.assertTrue(os.path.islink(claude_path))
         self.assertEqual(os.readlink(claude_path), "AGENTS.md")
+
+    def test_event_topics_bidirectional_sync(self) -> None:
+        """EventTopic 枚举常量与 API.md 表格须保持双向一致."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            runtime_dir = os.path.join(sandbox_root, "runtime")
+            os.makedirs(runtime_dir, exist_ok=True)
+            with open(os.path.join(runtime_dir, "event_bus.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    'class EventTopic:\n    VOICE_KEY_MOMENT = "voice.key_moment"\n    FLOW_STARTED = "flow.started"\n'
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| `VOICE_KEY_MOMENT` | `voice.key_moment` | `voice` | `rules` |\n"
+                    "| `FLOW_STARTED` | `flow.started` | `rules` | `evaluation` |\n"
+                    "| *（非 `EventTopic`）* | `pipeline.start` | `http_server` | `orchestrator` |\n"
+                )
+
+            self.assertEqual(check_docs.check_event_topics_documented(sandbox_root), [])
+
+            with open(os.path.join(runtime_dir, "event_bus.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "class EventTopic:\n"
+                    '    VOICE_KEY_MOMENT = "voice.key_moment"\n'
+                    '    NEW_SIGNAL = "voice.new_signal"\n'
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| `VOICE_KEY_MOMENT` | `voice.wrong_topic` | `voice` | `rules` |\n"
+                    "| `OBSOLETE_EVENT` | `old.event` | `old` | `old` |\n"
+                )
+
+            topic_issues = check_docs.check_event_topics_documented(sandbox_root)
+            self.assertTrue(any("NEW_SIGNAL" in issue for issue in topic_issues))
+            self.assertTrue(any("OBSOLETE_EVENT" in issue for issue in topic_issues))
+            self.assertTrue(any("VOICE_KEY_MOMENT" in issue for issue in topic_issues))
+
+    def test_inline_code_paths_detects_missing_and_retired_dirs(self) -> None:
+        """反引号内源码路径校验应拦截死路径与退役目录，放行合法及通配产物路径."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            infra_dir = os.path.join(sandbox_root, "infra")
+            os.makedirs(infra_dir, exist_ok=True)
+            with open(os.path.join(infra_dir, "live.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write("")
+            with open(os.path.join(sandbox_root, "README.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "Valid: `infra/live.py`, `tests/test_*.py`, `rules/flow_events.json`, `frontend/dist/`.\n"
+                    "```text\n"
+                    "`core/ignored_in_fence.py`\n"
+                    "```\n"
+                    "Bad missing: `infra/ghost.py`.\n"
+                    "Bad legacy: `modules/voice/segmenters.py` and `core/event_bus.py`.\n"
+                )
+
+            path_issues = check_docs.check_inline_code_paths(sandbox_root)
+            self.assertEqual(len(path_issues), 3)
+            self.assertTrue(any("infra/ghost.py" in issue for issue in path_issues))
+            self.assertTrue(any("modules/voice/segmenters.py" in issue for issue in path_issues))
+            self.assertTrue(any("core/event_bus.py" in issue for issue in path_issues))
+            self.assertFalse(any("ignored_in_fence.py" in issue for issue in path_issues))
+            self.assertFalse(any("flow_events.json" in issue for issue in path_issues))
+
+    def test_strict_mode_blocks_without_exemption(self) -> None:
+        """PR 与工作区严格模式必须零豁免硬阻断，同步文档后才放行."""
+        self.assertFalse(hasattr(check_docs, "has_doc_sync_exemption"))
+        self.assertFalse(hasattr(check_docs, "DOC_EXEMPTION_LABEL"))
+        self.assertFalse(hasattr(check_docs, "DOC_EXEMPTION_PATTERN"))
+
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            with patch.object(
+                check_docs,
+                "_git_changed_files",
+                return_value=["rules/normal_comm_rule.py"],
+            ):
+                self.assertEqual(
+                    check_docs.main(["--pr-diff", "base", "head"], repo_root=sandbox_root),
+                    0,
+                )
+                self.assertEqual(
+                    check_docs.main(["--pr-diff", "base", "head", "--strict"], repo_root=sandbox_root),
+                    1,
+                )
+
+            with patch.object(
+                check_docs,
+                "_git_changed_files",
+                return_value=["rules/normal_comm_rule.py", "rules/README.md"],
+            ):
+                self.assertEqual(
+                    check_docs.main(["--pr-diff", "base", "head", "--strict"], repo_root=sandbox_root),
+                    0,
+                )
+
+            with patch.object(
+                check_docs,
+                "_git_working_tree_files",
+                return_value=["rules/normal_comm_rule.py"],
+            ):
+                self.assertEqual(
+                    check_docs.main(["--working-tree", "--strict"], repo_root=sandbox_root),
+                    1,
+                )
+
+    def test_http_routes_bidirectional_sync(self) -> None:
+        """interfaces/http_server.py 路由装饰器须与 API.md 路由总览双向一致."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            interfaces_dir = os.path.join(sandbox_root, "interfaces")
+            os.makedirs(interfaces_dir, exist_ok=True)
+            with open(os.path.join(interfaces_dir, "http_server.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "def create_app(app):\n"
+                    '    @app.post("/start")\n'
+                    "    async def start():\n"
+                    "        pass\n"
+                    '    @app.get("/status")\n'
+                    "    async def status():\n"
+                    "        pass\n"
+                    '    @app.websocket("/ws/data")\n'
+                    "    async def ws_data():\n"
+                    "        pass\n"
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| # | 方法 | 路径 | 用途 | 幂等 |\n"
+                    "|---|---|---|---|---|\n"
+                    "| 1 | `POST` | `/start` | 启动 | 是 |\n"
+                    "| 2 | `GET` | `/status` | 状态 | 是 |\n"
+                    "| 3 | `WS` | `/ws/data` | 通道 | — |\n"
+                )
+
+            self.assertEqual(check_docs.check_http_routes_documented(sandbox_root), [])
+
+            with open(os.path.join(interfaces_dir, "http_server.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "def create_app(app):\n"
+                    '    @app.post("/start")\n'
+                    "    async def start():\n"
+                    "        pass\n"
+                    '    @app.get("/api/new_endpoint")\n'
+                    "    async def new_ep():\n"
+                    "        pass\n"
+                )
+
+            route_issues = check_docs.check_http_routes_documented(sandbox_root)
+            self.assertTrue(any("/api/new_endpoint" in issue for issue in route_issues))
+            self.assertTrue(any("/status" in issue for issue in route_issues))
+            self.assertTrue(any("/ws/data" in issue for issue in route_issues))
+
+    def test_redis_keys_bidirectional_sync(self) -> None:
+        """runtime 与 interfaces 的 Redis 键常量须与 API.md 第六节双向一致."""
+        with tempfile.TemporaryDirectory() as sandbox_root:
+            runtime_dir = os.path.join(sandbox_root, "runtime")
+            interfaces_dir = os.path.join(sandbox_root, "interfaces")
+            os.makedirs(runtime_dir, exist_ok=True)
+            os.makedirs(interfaces_dir, exist_ok=True)
+
+            with open(os.path.join(runtime_dir, "inference_stream.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write('KEY_PROGRESS = "inference:progress"\nKEY_SNAPSHOT = "inference:snapshot"\n')
+            with open(os.path.join(runtime_dir, "vis_encoder.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write('KEY_PREFIX = "inference:vis_stream:"\n')
+            with open(os.path.join(runtime_dir, "event_bus.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write('class EventBusMiddleware:\n    STREAM_PREFIX = "module:events:"\n')
+            with open(os.path.join(interfaces_dir, "http_server.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    'def start(redis_client):\n    redis_client.set("pipeline:start_signal", "1.0", ex=3600)\n'
+                )
+            with open(os.path.join(sandbox_root, "API.md"), "w", encoding="utf-8") as file_obj:
+                file_obj.write(
+                    "| 键名 | 类型 | 字段 / 格式 | 用途 | TTL |\n"
+                    "|---|---|---|---|---|\n"
+                    "| `inference:progress` | Hash | f | u | 无 |\n"
+                    "| `inference:snapshot` | Hash | f | u | 无 |\n"
+                    "| `inference:vis_stream:{front\\|pop}` | Stream | f | u | 无 |\n"
+                    "| `pipeline:start_signal` | String | f | u | 3600s |\n"
+                    "| `module:events:{topic}` | Stream | f | u | 无 |\n"
+                )
+
+            self.assertEqual(check_docs.check_redis_keys_documented(sandbox_root), [])
+
+            with open(os.path.join(runtime_dir, "inference_stream.py"), "w", encoding="utf-8") as file_obj:
+                file_obj.write('KEY_PROGRESS = "inference:progress"\nKEY_NEW = "inference:new_key"\n')
+
+            redis_issues = check_docs.check_redis_keys_documented(sandbox_root)
+            self.assertTrue(any("inference:new_key" in issue for issue in redis_issues))
+            self.assertTrue(any("inference:snapshot" in issue for issue in redis_issues))
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ tests/
 ├── test_voice_pipeline.py              # SentenceAssembler / 纠错与设备码 / 词序不变量 / PcmRing / SilenceVad / FixedWindow
 ├── test_evaluation_and_interfaces.py   # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / create_app 离线单测
 ├── test_check_no_comments.py           # tools/check_no_comments.py 多语言词法检查回归单测
-├── test_check_docs.py                  # tools/check_docs.py 文档、SVG 规范、--working-tree 与 PR diff 提醒单测
+├── test_check_docs.py                  # tools/check_docs.py 文档、EventTopic/路由/Redis 双向对齐、反引号路径、SVG 与零豁免 --strict 单测
 ├── test_import_contracts.py            # .importlinter 架构分层与纯逻辑重依赖隔离契约单元测试
 └── integration/                        # 端到端跨模块逻辑集成测试套件（独立 discover，详见 integration/README.md）
 ```

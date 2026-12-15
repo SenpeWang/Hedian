@@ -13,7 +13,7 @@
 ## 保护区与文档核对清单
 
 - [ ] 未擅自修改保护区（`evaluation/qwen_evaluator.py`、`config.yaml` 既有阈值与模型路径、`data/workstations.json`、`API.md` 冻结字段）
-- [ ] 已同步更新受影响的目录 `README.md` / `AGENTS.md` / `API.md`（或已确认无语义漂移）
+- [ ] 已同步更新受影响的目录 `README.md` / `AGENTS.md` / `API.md`（CI `--strict` 门禁无条件阻断，禁止绕过）
 - [ ] 源码与配置文件保持零普通注释，且已通过本地门禁检查
 
 ## 验证结果
