@@ -7,6 +7,7 @@
 import json
 import logging
 import os
+import threading
 import time
 from typing import Any
 
@@ -61,6 +62,7 @@ class FlowDataExtractor:
         end_sec: float,
         wait: bool = True,
         timeout: int = 300,
+        cancel_event: threading.Event | None = None,
     ) -> tuple[
         list[dict[str, Any]],
         list[dict[str, Any]],
@@ -74,14 +76,19 @@ class FlowDataExtractor:
             end_sec: 结束时间（秒）.
             wait: 是否等待所有模块处理完.
             timeout: 超时时间（秒），默认 5 分钟.
+            cancel_event: 可选取消信号，置位后提前中止等待并返回空四元组.
 
         Returns:
             四元组，依次为 voice/tracker/gaze/behavior 的事件列表.
         """
         if wait:
             logger.info(f"等待所有模块处理到 {end_sec}s...")
-            self._wait_all_modules(end_sec, timeout)
+            self._wait_all_modules(end_sec, timeout, cancel_event=cancel_event)
+            if cancel_event is not None and cancel_event.is_set():
+                return ([], [], [], [])
             time.sleep(2.0)
+            if cancel_event is not None and cancel_event.is_set():
+                return ([], [], [], [])
 
         events = {
             source: self._extract_events_from_json(source, start_sec, end_sec)
@@ -125,12 +132,17 @@ class FlowDataExtractor:
         except Exception as error:
             logger.error(f"保存提取的流程数据失败: {error}", exc_info=True)
 
-    def _wait_all_modules(self, target_sec: float, timeout: int) -> None:
+    def _wait_all_modules(
+        self,
+        target_sec: float,
+        timeout: int,
+        cancel_event: threading.Event | None = None,
+    ) -> None:
         """等待所有模块都处理到目标时间.
 
         从 Redis 读取 inference:progress（per-source 粒度，与 InferenceSyncMiddleware
         _compute_global_sec 一致），取所有未结束 source 的最小进度，当最小值
-        >= target_sec 时返回。
+        >= target_sec 时返回；若 cancel_event 置位则立即中止等待。
 
         注意：进度字段名是 source 名（voice/tracking/gaze/video_front/
         video_pop 等），而非模块名。早期实现用 hget 按模块名
@@ -140,10 +152,15 @@ class FlowDataExtractor:
         Args:
             target_sec: 目标时间（秒）.
             timeout: 超时时间（秒）.
+            cancel_event: 可选取消信号.
         """
         wait_start = time.time()
 
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                logger.info("收到评估取消信号，停止等待模块进度")
+                return
+
             progress = self._get_all_module_progress()
 
             if not progress:
@@ -160,7 +177,12 @@ class FlowDataExtractor:
                 return
 
             logger.debug(f"等待中... 进度: {progress}, 目标: {target_sec}s")
-            time.sleep(1)
+            if cancel_event is not None:
+                if cancel_event.wait(1.0):
+                    logger.info("收到评估取消信号，停止等待模块进度")
+                    return
+            else:
+                time.sleep(1)
 
     def _get_all_module_progress(self) -> dict[str, float]:
         """从 Redis 获取所有未结束 source 的实时进度.

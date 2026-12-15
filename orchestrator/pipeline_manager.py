@@ -337,18 +337,30 @@ class PipelineOrchestrator:
             decode_responses=True,
         )
 
-    def stop_pipeline_processes(self) -> int:
-        """停止本轮所有推理子进程并回收其状态码.
+    def stop_pipeline_processes(self, *, cancel_evaluation: bool = True) -> int:
+        """停止本轮所有推理子进程并回收其状态码（SIGTERM 超时后强制 SIGKILL）.
+
+        Args:
+            cancel_evaluation: 是否同时重置评估编排器以取消在途评估任务, done 收尾时传 False.
 
         Returns:
             实际终止的子进程数量.
         """
+        if cancel_evaluation and self._flow_evaluator is not None:
+            self._flow_evaluator.reset()
+
         stopped_count = 0
         for proc_name, proc in list(self._active_processes):
             if proc.is_alive():
                 logger.info(f"终止子进程 [{proc_name}]...")
                 proc.terminate()
                 proc.join(timeout=1.0)
+                if proc.is_alive():
+                    kill_fn = getattr(proc, "kill", None)
+                    if callable(kill_fn):
+                        logger.warning(f"子进程 [{proc_name}] 未响应 SIGTERM，强制 SIGKILL")
+                        kill_fn()
+                        proc.join(timeout=1.0)
                 stopped_count += 1
             else:
                 proc.join(timeout=0.1)
@@ -492,7 +504,7 @@ class PipelineOrchestrator:
                 self._inference_sync_middleware.flush_remaining()
             except Exception as flush_err:
                 logger.error(f"刷新剩余事件失败: {flush_err}", exc_info=True)
-            self.stop_pipeline_processes()
+            self.stop_pipeline_processes(cancel_evaluation=False)
             self.clear_redis_state()
             logger.info("推理流与评估流程已全部完成，GPU 推理子进程与僵尸表项已 100% 清理，Web 保持运行")
             if getattr(self._app.state, "vis_forwarder", None):
@@ -610,6 +622,9 @@ def run_web_process(
             sync_fn=orchestrator.push_sync,
             direct_fn=orchestrator.push_direct,
             get_playback_sec_fn=lambda: app.state.ws_handler.get_playback_sec() if app.state.ws_handler else 0.0,
+            redis_host=redis_host,
+            redis_port=redis_port,
+            redis_db=redis_db,
         )
         orchestrator.set_flow_evaluator(flow_evaluator)
         web_logger.info(f"FlowEvaluationManager 已创建, 结果目录: {flow_result_dir}")

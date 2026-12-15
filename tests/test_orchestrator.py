@@ -17,13 +17,23 @@ from tests.helpers import FakeEventBus, FakeRedis, ensure_fastapi_stub, ensure_r
 class _FakeProcess:
     """模拟 multiprocessing.Process 的轻量进程替身."""
 
-    def __init__(self, target=None, args=(), name: str = "", daemon: bool = False) -> None:
+    def __init__(
+        self,
+        target=None,
+        args=(),
+        name: str = "",
+        daemon: bool = False,
+        *,
+        ignore_terminate: bool = False,
+    ) -> None:
         self.target = target
         self.args = args
         self.name = name
         self.daemon = daemon
+        self.ignore_terminate = ignore_terminate
         self.started = False
         self.terminated = False
+        self.killed = False
         self.alive = True
         self.joined = False
 
@@ -35,6 +45,11 @@ class _FakeProcess:
 
     def terminate(self) -> None:
         self.terminated = True
+        if not self.ignore_terminate:
+            self.alive = False
+
+    def kill(self) -> None:
+        self.killed = True
         self.alive = False
 
     def join(self, timeout: float | None = None) -> None:
@@ -193,6 +208,91 @@ class TestPipelineOrchestrator(unittest.TestCase):
             self.assertNotIn("inference:progress", fake_redis.hashes)
             self.assertEqual(fake_redis.strings.get("unrelated:keep"), "stay")
             self.assertIsNone(orchestrator._active_processes or None)
+
+    def test_stop_pipeline_processes_sigkill_fallback_and_eval_cancel(self) -> None:
+        """忽略 SIGTERM 的子进程回退至 kill(), 主动停机取消评估而 done 收尾不重置."""
+        ensure_redis_stub()
+        ensure_fastapi_stub()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fake_redis = FakeRedis(decode_responses=True)
+            event_bus_middleware = FakeEventBus()
+            reset_calls: list[str] = []
+            finalize_calls: list[bool] = []
+            spawned: list[_FakeProcess] = []
+
+            fake_sync_middleware = SimpleNamespace(
+                reset=lambda: None,
+                flush_remaining=lambda: None,
+                push_display=lambda event_type, payload: None,
+            )
+            fake_ws_handler = SimpleNamespace(
+                clear_vis_cache=lambda: None,
+                push_text=lambda payload: None,
+                push=lambda batch: None,
+                get_playback_sec=lambda: 0.0,
+            )
+            fake_app = SimpleNamespace(
+                state=SimpleNamespace(
+                    ws_handler=fake_ws_handler,
+                    vis_forwarder=SimpleNamespace(stop=lambda: None, start=lambda: None),
+                    pipeline_state={"status": "running"},
+                )
+            )
+            fake_recorder = SimpleNamespace(reset=lambda: None, set_result_dir=lambda path: None)
+            fake_registry = SimpleNamespace(rules={}, save_all_results=lambda path: None)
+            fake_evaluator = SimpleNamespace(
+                reset=lambda: reset_calls.append("reset"),
+                set_result_dir=lambda path: None,
+                finalize=lambda: finalize_calls.append(True),
+            )
+
+            def _stubborn_process_factory(**kwargs) -> _FakeProcess:
+                proc = _FakeProcess(ignore_terminate=kwargs.get("name") == "tracker", **kwargs)
+                spawned.append(proc)
+                return proc
+
+            orchestrator = PipelineOrchestrator(
+                config_dict={
+                    "fps": 30.0,
+                    "modules": {"voice": True, "tracker": True, "behavior": False, "identity": False},
+                    "videos": {"front": "front.mpg", "pop": "pop.mpg"},
+                },
+                paths_dict={
+                    "base_dir": temp_dir,
+                    "data_root": temp_dir,
+                    "model_root": temp_dir,
+                    "result_root": temp_dir,
+                },
+                event_bus_middleware=event_bus_middleware,
+                inference_sync_middleware=fake_sync_middleware,
+                registry=fake_registry,
+                flow_recorder=fake_recorder,
+                flow_evaluator=fake_evaluator,
+                app=fake_app,
+                initial_result_dir=temp_dir,
+                redis_factory=lambda: fake_redis,
+                process_factory=_stubborn_process_factory,
+            )
+
+            orchestrator.on_pipeline_start({"data": {"run_id": "run_stop"}})
+            reset_calls.clear()
+
+            stopped_count = orchestrator.stop_pipeline_processes()
+            self.assertEqual(stopped_count, 2)
+            self.assertEqual(reset_calls, ["reset"])
+            tracker_proc = next(proc for proc in spawned if proc.name == "tracker")
+            voice_proc = next(proc for proc in spawned if proc.name == "voice")
+            self.assertTrue(tracker_proc.terminated and tracker_proc.killed and not tracker_proc.alive)
+            self.assertTrue(voice_proc.terminated and not voice_proc.killed)
+
+            spawned.clear()
+            reset_calls.clear()
+            orchestrator.on_pipeline_start({"data": {"run_id": "run_done"}})
+            reset_calls.clear()
+            orchestrator.handle_inference_event({"source": "done"})
+            self.assertEqual(finalize_calls, [True])
+            self.assertEqual(reset_calls, [])
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ write_json_atomic(str(out_file), {"inside": point_in_polygon((5, 5), [(0, 0), (1
 ```
 
 - **原子持久化红线**：任何模块输出 JSON 文件均须通过 `write_json_atomic()` 或 `BaseStorage._save_json_atomic()`（先写 `.tmp` 后 `os.replace`）落盘，禁止裸 `open(..., "w")` 直写结果文件导致读半包。
+- **日志去重约束**：`add_root_file_handler()` 按规范化绝对路径去重已挂载的 `FileHandler`，防止同进程多入口初始化导致同一日志文件重复写入。
 - **场景提升解耦**：`scene_config.py` 从原跟踪器提升至底座层，供多模态感知层各子包共享，消除横向依赖。
 
 ## 本地验证

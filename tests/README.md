@@ -10,14 +10,14 @@
 tests/
 ├── __init__.py                         # 单元测试包标记
 ├── helpers.py                          # ensure_redis_stub / ensure_fastapi_stub / FakeEventBus / FakeRedis / FakeWebSocket / AsyncLoopRunner
-├── test_infra.py                       # ConfigManager / PathConfig / 几何 / 场景加载 / 原子落盘 / infra 延迟导出
+├── test_infra.py                       # ConfigManager / PathConfig / 几何 / 场景加载 / 原子落盘 / 日志去重 / infra 延迟导出
 ├── test_runtime_middleware.py          # EventBusMiddleware / InferenceStreamMiddleware / InferenceSyncMiddleware / VisEncoderMiddleware / runtime 延迟导出
-├── test_orchestrator.py                # expected_sources / CUDA 环境 / PipelineOrchestrator 生命周期与清库单测
+├── test_orchestrator.py                # expected_sources / CUDA 环境 / PipelineOrchestrator 启停强杀与评估取消收尾单测
 ├── test_rules.py                       # RuleRegistry / FlowEventRecorder / 五大规程状态机契约（含超时与负向边界）
 ├── test_identity_and_gaze.py           # StationMonitor / RoleLock / GazeAttentionChecker / 场景加载
 ├── test_behavior_utils.py              # 几何距离 / IoU / PoseTools / PoseEMAFilter / judge_pointing
 ├── test_voice_pipeline.py              # SentenceAssembler / 纠错与设备码 / 词序不变量 / PcmRing / SilenceVad / FixedWindow
-├── test_evaluation_and_interfaces.py   # QwenEvaluator 评分与 Prompt / FlowDataExtractor / WSHandler / create_app 离线单测
+├── test_evaluation_and_interfaces.py   # QwenEvaluator / FlowDataExtractor 取消 / FlowEvaluationManager 跨库透传与取消 / WSHandler / create_app 离线单测
 ├── test_check_no_comments.py           # tools/check_no_comments.py 多语言词法检查回归单测
 ├── test_check_docs.py                  # tools/check_docs.py 文档、EventTopic/路由/Redis 双向对齐、反引号路径、SVG 与零豁免 --strict 单测
 ├── test_import_contracts.py            # .importlinter 架构分层与纯逻辑重依赖隔离契约单元测试
